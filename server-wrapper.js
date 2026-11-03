@@ -1,5 +1,5 @@
 // server-wrapper.js
-const http = require('http');
+import http from 'node:http';
 
 const originalCreateServer = http.createServer;
 http.createServer = function (opts, requestListener) {
@@ -26,4 +26,5 @@ http.createServer = function (opts, requestListener) {
 };
 
 // Delegate to Next.js standalone server
-require('./server.js');
+await import('./server.js');
+
