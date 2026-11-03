@@ -179,6 +179,16 @@ describe("Unified Domain Service Layer Tests", () => {
 
   describe("BudgetDomainService", () => {
     it("should fetch budget details and calculate remaining amounts and utilization correctly", async () => {
+      const budgetQueryBuilder = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({
+          data: { id: "budget-uuid-1", user_id: "user-uuid-1234" },
+          error: null,
+        }),
+      };
+      mockSupabase.from.mockReturnValue(budgetQueryBuilder);
+
       mockSupabase.rpc.mockImplementation((fnName: string) => {
         if (fnName === "get_or_create_budget_for_month") {
           return {

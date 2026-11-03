@@ -7,7 +7,7 @@ import {
   PreviousBudgetDTO,
 } from "./budget.types";
 import { upsertBudgetSchema } from "./budget.schema";
-import { DatabaseOperationError } from "@/server/errors/domain-error";
+import { NotFoundError, DatabaseOperationError } from "@/server/errors/domain-error";
 
 export class BudgetDomainService implements IBudgetService {
   constructor(private ctx: AuthContext) {}
@@ -61,6 +61,19 @@ export class BudgetDomainService implements IBudgetService {
    */
   async getRawBudgetDetails(budgetId: string): Promise<any[]> {
     if (!budgetId) return [];
+
+    // Verify budget exists and belongs to current authenticated user (SEC-02 BOLA remediation)
+    const { data: budget, error: budgetErr } = await this.ctx.supabase
+      .from("budgets")
+      .select("id, user_id")
+      .eq("id", budgetId)
+      .eq("user_id", this.ctx.userId)
+      .single();
+
+    if (budgetErr || !budget) {
+      throw new NotFoundError("Anggaran (Budget)", budgetId);
+    }
+
     const { data, error } = await this.ctx.supabase.rpc("get_budget_details", {
       p_budget_id: budgetId,
     });

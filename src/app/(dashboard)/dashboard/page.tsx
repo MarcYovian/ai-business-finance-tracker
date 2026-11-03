@@ -7,7 +7,6 @@ import {
   fundSourceStorage,
   beneficiaryStorage,
 } from '@/lib/storage';
-import { cookies } from 'next/headers';
 import DashboardClient from './DashboardClient';
 import type { Metadata } from 'next';
 
@@ -22,10 +21,8 @@ export default async function DashboardPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const cookieStore = await cookies();
-  const isTestAuth = cookieStore.get('sb-test-auth')?.value === 'authenticated';
   const queryClient = getQueryClient();
-  const userId = user?.id || (isTestAuth ? 'd09a4fff-0f9f-4227-b67c-83724dc830fa' : '');
+  const userId = user?.id || '';
 
   if (userId) {
     try {

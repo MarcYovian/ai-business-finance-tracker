@@ -494,10 +494,20 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
         error: null,
       });
 
+      const budgetQb = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({
+          data: { id: "b-1", user_id: "user-uuid-1234" },
+          error: null,
+        }),
+      };
+
       mockSupabase.from
         .mockReturnValueOnce(listTxQb)
         .mockReturnValueOnce(listFundQb)
-        .mockReturnValueOnce(listCatQb);
+        .mockReturnValueOnce(listCatQb)
+        .mockReturnValueOnce(budgetQb);
 
       mockSupabase.rpc
         .mockReturnValueOnce({
