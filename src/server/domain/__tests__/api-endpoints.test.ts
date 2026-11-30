@@ -150,7 +150,7 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
 
   describe("FundSource Dynamic Route Handlers", () => {
     it("should get fund source by id", async () => {
-      const qb = {
+      const getFundQb = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         single: vi.fn().mockResolvedValue({
@@ -165,13 +165,34 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
           error: null,
         }),
       };
-      mockSupabase.from.mockReturnValue(qb);
+      const accountTypesQb = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockResolvedValue({
+          data: [{ id: "at-bank", code: "bank", name: "Bank", icon: "landmark", color: "#529E42" }],
+          error: null,
+        }),
+      };
+      const childPocketsQb: any = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+      };
+      childPocketsQb.eq.mockReturnValueOnce(childPocketsQb).mockResolvedValueOnce({
+        data: [],
+        error: null,
+      });
+
+      mockSupabase.from
+        .mockReturnValueOnce(getFundQb)
+        .mockReturnValueOnce(accountTypesQb)
+        .mockReturnValueOnce(childPocketsQb);
 
       const service = new FundSourceDomainService(mockAuthContext);
       const res = await service.getById("fund-1");
 
       expect(res.id).toBe("fund-1");
       expect(res.balance).toBe(500000);
+      expect(res.accountTypeName).toBe("Bank");
+      expect(res.pockets).toEqual([]);
     });
 
     it("should update fund source details", async () => {
@@ -183,6 +204,18 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
           error: null,
         }),
       };
+      const accountTypesQb = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+      };
+      const childPocketsQb: any = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+      };
+      childPocketsQb.eq.mockReturnValueOnce(childPocketsQb).mockResolvedValueOnce({
+        data: [],
+        error: null,
+      });
       const updateQb = {
         update: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
@@ -193,7 +226,11 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
         }),
       };
 
-      mockSupabase.from.mockReturnValueOnce(getQb).mockReturnValueOnce(updateQb);
+      mockSupabase.from
+        .mockReturnValueOnce(getQb)
+        .mockReturnValueOnce(accountTypesQb)
+        .mockReturnValueOnce(childPocketsQb)
+        .mockReturnValueOnce(updateQb);
 
       const service = new FundSourceDomainService(mockAuthContext);
       const res = await service.update("fund-1", { name: "Bank Mandiri Bisnis" });
@@ -201,7 +238,7 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
       expect(res.name).toBe("Bank Mandiri Bisnis");
     });
 
-    it("should delete fund source when no transactions exist", async () => {
+    it("should delete fund source when no pockets or transactions exist", async () => {
       const getQb = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
@@ -210,6 +247,26 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
           error: null,
         }),
       };
+      const accountTypesQb = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+      };
+      const childPocketsQb: any = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+      };
+      childPocketsQb.eq.mockReturnValueOnce(childPocketsQb).mockResolvedValueOnce({
+        data: [],
+        error: null,
+      });
+      const checkPocketsQb: any = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+      };
+      checkPocketsQb.eq.mockReturnValueOnce(checkPocketsQb).mockResolvedValueOnce({
+        count: 0,
+        error: null,
+      });
       const checkTxQb = {
         select: vi.fn().mockReturnThis(),
         or: vi.fn().mockResolvedValue({ count: 0, error: null }),
@@ -224,6 +281,9 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
 
       mockSupabase.from
         .mockReturnValueOnce(getQb)
+        .mockReturnValueOnce(accountTypesQb)
+        .mockReturnValueOnce(childPocketsQb)
+        .mockReturnValueOnce(checkPocketsQb)
         .mockReturnValueOnce(checkTxQb)
         .mockReturnValueOnce(deleteQb);
 
@@ -503,9 +563,19 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
         }),
       };
 
+      const listAccountTypesQb = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockResolvedValue({
+          data: [{ id: "at-bank", code: "bank", name: "Bank" }],
+          error: null,
+        }),
+      };
+
       mockSupabase.from
         .mockReturnValueOnce(listTxQb)
         .mockReturnValueOnce(listFundQb)
+        .mockReturnValueOnce(listAccountTypesQb)
         .mockReturnValueOnce(listCatQb)
         .mockReturnValueOnce(budgetQb);
 

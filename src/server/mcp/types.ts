@@ -1,5 +1,5 @@
 export type TransactionType = "income" | "expense" | "transfer";
-export type FundType = "bank" | "cash" | "credit_card" | "wallet" | "other";
+export type FundType = string;
 
 export interface TransactionDTO {
   id: string;
@@ -23,6 +23,14 @@ export interface FundSourceDTO {
   userId: string;
   name: string;
   type: FundType;
+  accountTypeId?: string | null;
+  accountTypeName?: string | null;
+  parentId?: string | null;
+  targetAmount?: number | null;
+  pocketKind?: string | null;
+  pocketsBalance?: number;
+  totalBalance?: number;
+  pockets?: FundSourceDTO[];
   balance: number; // in normal Rupiah
   accountNumber?: string | null;
   accountHolderName?: string | null;

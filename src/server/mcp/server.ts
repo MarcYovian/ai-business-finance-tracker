@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AuthContext } from "@/server/auth/types";
 import { registerTransactionTools } from "./tools/transaction-tools";
 import { registerFundSourceTools } from "./tools/fund-source-tools";
+import { registerAccountTypeTools } from "./tools/account-type-tools";
 import { registerCategoryTools } from "./tools/category-tools";
 import { registerBudgetTools } from "./tools/budget-tools";
 import { registerInsightTools } from "./tools/insight-tools";
@@ -17,6 +18,7 @@ export function createMcpServerInstance(ctx: AuthContext): McpServer {
 
   registerTransactionTools(server, ctx);
   registerFundSourceTools(server, ctx);
+  registerAccountTypeTools(server, ctx);
   registerCategoryTools(server, ctx);
   registerBudgetTools(server, ctx);
   registerInsightTools(server, ctx);
