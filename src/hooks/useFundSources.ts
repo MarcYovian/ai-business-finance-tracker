@@ -27,6 +27,7 @@ export const useAddFundSource = () => {
     }) => fundSourceStorage.create(name, balance, userId, extra),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fundSources'] });
+      queryClient.invalidateQueries({ queryKey: ['fund_sources'] });
     },
   });
 };
@@ -39,6 +40,7 @@ export const useUpdateFundSource = () => {
       fundSourceStorage.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fundSources'] });
+      queryClient.invalidateQueries({ queryKey: ['fund_sources'] });
     },
   });
 };
@@ -50,6 +52,7 @@ export const useDeleteFundSource = () => {
     mutationFn: (id: string) => fundSourceStorage.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fundSources'] });
+      queryClient.invalidateQueries({ queryKey: ['fund_sources'] });
     },
   });
 };

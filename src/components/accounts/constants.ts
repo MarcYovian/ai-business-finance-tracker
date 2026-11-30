@@ -1,6 +1,6 @@
 import { FundType } from '@/types/finance';
 
-export const ACCOUNT_TYPE_LABELS: Record<FundType, string> = {
+export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
   bank: 'Bank',
   wallet: 'E-wallet',
   cash: 'Cash',
@@ -8,7 +8,7 @@ export const ACCOUNT_TYPE_LABELS: Record<FundType, string> = {
   other: 'Other',
 };
 
-export const ACCOUNT_TYPE_COLORS: Record<FundType, { bg: string; text: string; border: string; hex: string }> = {
+export const ACCOUNT_TYPE_COLORS: Record<string, { bg: string; text: string; border: string; hex: string }> = {
   bank: {
     bg: 'bg-emerald-50 text-emerald-700',
     text: 'text-emerald-700',
@@ -40,6 +40,26 @@ export const ACCOUNT_TYPE_COLORS: Record<FundType, { bg: string; text: string; b
     hex: '#64748B',
   },
 };
+
+export const POCKET_KIND_LABELS: Record<string, string> = {
+  main: 'Utama',
+  spending: 'Belanja',
+  saving: 'Tabungan',
+  locked: 'Terkunci',
+};
+
+export function getAccountTypeLabel(type: FundType, accountTypeName?: string | null): string {
+  return ACCOUNT_TYPE_LABELS[type] ?? accountTypeName ?? type;
+}
+
+export function getAccountTypeColorHex(
+  type: FundType,
+  customColor?: string | null,
+  fallbackIndex = 0
+): string {
+  if (customColor) return customColor;
+  return ACCOUNT_TYPE_COLORS[type]?.hex ?? SPENDING_PALETTE[fallbackIndex % SPENDING_PALETTE.length];
+}
 
 export const SPENDING_PALETTE = [
   '#529E42', // Green (BCA)

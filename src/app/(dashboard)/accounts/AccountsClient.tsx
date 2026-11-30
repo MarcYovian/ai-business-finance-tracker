@@ -9,9 +9,10 @@ import {
   useUpdateFundSource,
   useDeleteFundSource,
 } from '@/hooks/useFundSources';
+import { useAccountTypes } from '@/hooks/useAccountTypes';
 import { useTransactions } from '@/hooks/useTransactions';
 import { Button } from '@/components/ui/button';
-import { ArrowRightLeft, Plus } from 'lucide-react';
+import { ArrowRightLeft, Plus, Tags } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { TransferDialog } from '@/components/TransferDialog';
 import {
@@ -37,17 +38,21 @@ import {
   SpendingByAccountWidget,
   MonthlyBalanceTrendWidget,
   AccountFormDialog,
+  AccountFormSubmitData,
+  AccountTypesDialog,
   AccountWithAnalytics,
 } from '@/components/accounts';
-import { FundSource, FundType } from '@/types/finance';
+import { FundSource } from '@/types/finance';
 
 export default function AccountsClient({ userId }: { userId?: string }) {
   const { user } = useAuth();
 
   // Queries
-  const { data: fundSources = [], isLoading: isLoadingFunds } = useFundSources(userId || user?.id || '');
+  const activeUserId = userId || user?.id || '';
+  const { data: fundSources = [], isLoading: isLoadingFunds } = useFundSources(activeUserId);
+  const { data: accountTypes = [] } = useAccountTypes(activeUserId || undefined);
   const { data: transactions = [], isLoading: isLoadingTransactions } = useTransactions(
-    userId || user?.id || ''
+    activeUserId
   );
 
   // Mutations
@@ -57,8 +62,14 @@ export default function AccountsClient({ userId }: { userId?: string }) {
 
   // Dialog states
   const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [transferDefaults, setTransferDefaults] = useState<{
+    fromId?: string | null;
+    toId?: string | null;
+  }>({});
   const [isAccountFormOpen, setIsAccountFormOpen] = useState(false);
+  const [isAccountTypesOpen, setIsAccountTypesOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<FundSource | null>(null);
+  const [defaultParentId, setDefaultParentId] = useState<string | null>(null);
 
   // Delete dialog state
   const [accountToDelete, setAccountToDelete] = useState<AccountWithAnalytics | null>(null);
@@ -71,27 +82,37 @@ export default function AccountsClient({ userId }: { userId?: string }) {
   const analytics = useAccountsAnalytics({
     fundSources,
     transactions,
+    accountTypes,
     trendMonths,
   });
 
   const handleOpenAddAccount = () => {
     setEditingAccount(null);
+    setDefaultParentId(null);
+    setIsAccountFormOpen(true);
+  };
+
+  const handleOpenAddPocket = (parentAccount: AccountWithAnalytics) => {
+    setEditingAccount(null);
+    setDefaultParentId(parentAccount.id);
     setIsAccountFormOpen(true);
   };
 
   const handleOpenEditAccount = (account: AccountWithAnalytics) => {
     setEditingAccount(account);
+    setDefaultParentId(account.parent_id || null);
     setIsAccountFormOpen(true);
   };
 
-  const handleAccountFormSubmit = async (data: {
-    name: string;
-    balance: number;
-    type: FundType;
-    account_number?: string;
-    account_holder_name?: string;
-    is_active: boolean;
-  }) => {
+  const handleOpenTransfer = (account?: AccountWithAnalytics, destinationId?: string) => {
+    setTransferDefaults({
+      fromId: account?.id ?? null,
+      toId: destinationId ?? null,
+    });
+    setIsTransferOpen(true);
+  };
+
+  const handleAccountFormSubmit = async (data: AccountFormSubmitData) => {
     if (!user) return;
 
     if (editingAccount) {
@@ -101,6 +122,10 @@ export default function AccountsClient({ userId }: { userId?: string }) {
           name: data.name,
           balance: data.balance,
           type: data.type,
+          account_type_id: data.account_type_id ?? undefined,
+          parent_id: data.parent_id ?? null,
+          target_amount: data.target_amount ?? null,
+          pocket_kind: data.pocket_kind ?? null,
           account_number: data.account_number ?? null,
           account_holder_name: data.account_holder_name ?? null,
           is_active: data.is_active,
@@ -117,13 +142,17 @@ export default function AccountsClient({ userId }: { userId?: string }) {
         userId: user.id,
         extra: {
           type: data.type,
+          account_type_id: data.account_type_id ?? undefined,
+          parent_id: data.parent_id ?? null,
+          target_amount: data.target_amount ?? null,
+          pocket_kind: data.pocket_kind ?? null,
           account_number: data.account_number ?? null,
           account_holder_name: data.account_holder_name ?? null,
           is_active: data.is_active,
         },
       });
       toast({
-        title: 'Account Created',
+        title: data.parent_id ? 'Kantong Ditambahkan' : 'Account Created',
         description: `${data.name} has been created successfully.`,
       });
     }
@@ -192,10 +221,19 @@ export default function AccountsClient({ userId }: { userId?: string }) {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
             <Button
               variant="outline"
-              onClick={() => setIsTransferOpen(true)}
+              onClick={() => setIsAccountTypesOpen(true)}
+              className="flex-1 sm:flex-none h-9 sm:h-10 px-3 sm:px-4 rounded-xl text-xs font-semibold border-[#EDF1EB] bg-white text-[#161F18] hover:bg-[#F6F7F5] gap-1.5 sm:gap-2 shadow-xs"
+            >
+              <Tags className="w-3.5 h-3.5" />
+              <span>Kelola Tipe Akun</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              onClick={() => handleOpenTransfer()}
               className="flex-1 sm:flex-none h-9 sm:h-10 px-3 sm:px-4 rounded-xl text-xs font-semibold border-[#EDF1EB] bg-white text-[#161F18] hover:bg-[#F6F7F5] gap-1.5 sm:gap-2 shadow-xs"
             >
               <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -239,8 +277,10 @@ export default function AccountsClient({ userId }: { userId?: string }) {
             {/* 5. YOUR ACCOUNTS TABLE */}
             <YourAccountsTableWidget
               accounts={analytics.accountsWithDetails}
+              accountTypes={accountTypes}
               onEdit={handleOpenEditAccount}
-              onTransfer={() => setIsTransferOpen(true)}
+              onAddPocket={handleOpenAddPocket}
+              onTransfer={handleOpenTransfer}
               onToggleStatus={handleToggleStatus}
               onDelete={(acc) => setAccountToDelete(acc)}
             />
@@ -274,19 +314,32 @@ export default function AccountsClient({ userId }: { userId?: string }) {
       </div>
 
       {/* DIALOGS */}
+      {/* Manage Account Types Dialog */}
+      <AccountTypesDialog
+        open={isAccountTypesOpen}
+        onOpenChange={setIsAccountTypesOpen}
+      />
+
       {/* Add / Edit Account Dialog */}
       <AccountFormDialog
         open={isAccountFormOpen}
         onOpenChange={setIsAccountFormOpen}
         account={editingAccount}
+        parentAccounts={fundSources}
+        defaultParentId={defaultParentId}
         onSubmit={handleAccountFormSubmit}
       />
 
       {/* Transfer Dialog */}
       <TransferDialog
         open={isTransferOpen}
-        onClose={() => setIsTransferOpen(false)}
+        onClose={() => {
+          setIsTransferOpen(false);
+          setTransferDefaults({});
+        }}
         fundSources={fundSources}
+        defaultFromId={transferDefaults.fromId}
+        defaultToId={transferDefaults.toId}
       />
 
       {/* Delete Confirmation Alert */}

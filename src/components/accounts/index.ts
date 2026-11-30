@@ -3,6 +3,7 @@ export * from './constants';
 export * from './hooks/useAccountsAnalytics';
 export * from './AccountsSkeleton';
 export * from './dialogs/AccountFormDialog';
+export * from './dialogs/AccountTypesDialog';
 export * from './widgets/TotalBalanceWidget';
 export * from './widgets/MonthlyExpensesWidget';
 export * from './widgets/MonthlyIncomeWidget';

@@ -16,6 +16,17 @@ import type {
   BalanceSummaryDTO,
 } from "@/server/domain/fund-sources/fund-source.types";
 import type {
+  AccountTypeDTO,
+  CreateAccountTypeDTO,
+  UpdateAccountTypeDTO,
+} from "@/server/domain/account-types/account-type.types";
+
+export type { AccountTypeDTO, FundSourceDTO };
+export type CreateAccountTypePayload = CreateAccountTypeDTO;
+export type UpdateAccountTypePayload = UpdateAccountTypeDTO;
+export type CreateFundSourcePayload = CreateFundSourceDTO;
+export type UpdateFundSourcePayload = UpdateFundSourceDTO;
+import type {
   CategoryDTO,
   CreateCategoryDTO,
   UpdateCategoryDTO,
@@ -272,6 +283,39 @@ export const apiClient = {
 
     summary: async (): Promise<BalanceSummaryDTO> => {
       return request<BalanceSummaryDTO>("/fund-sources?summary=true");
+    },
+  },
+
+  accountTypes: {
+    list: async (): Promise<AccountTypeDTO[]> => {
+      return request<AccountTypeDTO[]>("/account-types");
+    },
+
+    getById: async (id: string): Promise<AccountTypeDTO> => {
+      return request<AccountTypeDTO>(`/account-types/${id}`);
+    },
+
+    create: async (data: CreateAccountTypeDTO): Promise<AccountTypeDTO> => {
+      return request<AccountTypeDTO>("/account-types", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    },
+
+    update: async (
+      id: string,
+      updates: Partial<UpdateAccountTypeDTO> | Record<string, unknown>
+    ): Promise<AccountTypeDTO> => {
+      return request<AccountTypeDTO>(`/account-types/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(updates),
+      });
+    },
+
+    delete: async (id: string): Promise<{ success: boolean; message?: string }> => {
+      return request<{ success: boolean; message?: string }>(`/account-types/${id}`, {
+        method: "DELETE",
+      });
     },
   },
 

@@ -1,6 +1,6 @@
 import { FundSource, FundType, Transaction } from '@/types/finance';
 
-export type AccountTabFilter = 'all' | 'bank' | 'wallet' | 'cash' | 'credit_card';
+export type AccountTabFilter = string;
 
 export interface AccountWithAnalytics extends FundSource {
   lastTransaction?: {
