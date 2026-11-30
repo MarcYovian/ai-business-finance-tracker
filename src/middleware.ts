@@ -2,6 +2,11 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function middleware(request: NextRequest) {
+  // SEC-10: Block TRACE method to prevent cross-site tracing (XST)
+  if (request.method === 'TRACE') {
+    return new NextResponse('Method Not Allowed', { status: 405 });
+  }
+
   let response = NextResponse.next({
     request: {
       headers: request.headers,
@@ -51,12 +56,8 @@ export async function middleware(request: NextRequest) {
 
   const isAuthRoute = pathname === '/auth' || pathname === '/login';
 
-  // Support automated SDET test sessions via test cookie or sample API key
-  const isTestAuth = request.cookies.get('sb-test-auth')?.value === 'authenticated';
-  const effectiveUser = user || (isTestAuth ? ({ id: 'd09a4fff-0f9f-4227-b67c-83724dc830fa', email: 'marcellinusyovian@gmail.com' } as any) : null);
-
   // If trying to access protected route without user, redirect to /auth
-  if (isProtectedRoute && !effectiveUser) {
+  if (isProtectedRoute && !user) {
     const url = request.nextUrl.clone();
     url.pathname = '/auth';
     url.searchParams.set('from', pathname);
@@ -64,7 +65,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // If already logged in and accessing /auth, redirect to /dashboard
-  if (isAuthRoute && effectiveUser) {
+  if (isAuthRoute && user) {
     const url = request.nextUrl.clone();
     url.pathname = '/dashboard';
     return NextResponse.redirect(url);

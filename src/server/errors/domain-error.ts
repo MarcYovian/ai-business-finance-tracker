@@ -66,6 +66,10 @@ export class InsufficientFundsError extends DomainError {
 
 export class DatabaseOperationError extends DomainError {
   constructor(operation: string, originalMessage: string) {
-    super(`Gagal menjalankan operasi database (${operation}): ${originalMessage}`, 500, "DATABASE_ERROR");
+    const isProduction = process.env.NODE_ENV === "production";
+    const sanitizedMessage = isProduction
+      ? `Terjadi kesalahan saat memproses operasi database (${operation}).`
+      : `Gagal menjalankan operasi database (${operation}): ${originalMessage}`;
+    super(sanitizedMessage, 500, "DATABASE_ERROR", isProduction ? undefined : { originalMessage });
   }
 }

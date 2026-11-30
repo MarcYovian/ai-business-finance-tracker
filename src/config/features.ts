@@ -8,10 +8,9 @@ export const FEATURES = {
    * Dapat di-override via environment variable NEXT_PUBLIC_ENABLE_AI=true atau VITE_ENABLE_AI=true.
    */
   ENABLE_AI:
-    (typeof process !== 'undefined' &&
-      (process.env.NEXT_PUBLIC_ENABLE_AI === 'true' ||
-        process.env.VITE_ENABLE_AI === 'true')) ||
-    true, // default true in active AI tracker
+    typeof process !== 'undefined' &&
+    (process.env.NEXT_PUBLIC_ENABLE_AI === 'true' ||
+      process.env.VITE_ENABLE_AI === 'true'),
 
   /**
    * Menampilkan kartu insight analitik di Dashboard.

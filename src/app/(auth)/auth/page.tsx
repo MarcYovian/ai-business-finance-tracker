@@ -26,7 +26,11 @@ function AuthForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const from = searchParams.get("from") || "/dashboard";
+  const rawFrom = searchParams.get("from");
+  const from =
+    rawFrom && rawFrom.startsWith("/") && !rawFrom.startsWith("//") && !rawFrom.includes("\\")
+      ? rawFrom
+      : "/dashboard";
 
   // Redirect if already logged in
   useEffect(() => {

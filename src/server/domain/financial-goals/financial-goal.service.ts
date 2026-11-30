@@ -90,6 +90,11 @@ export class FinancialGoalDomainService implements IFinancialGoalService {
   async upsert(payload: UpsertFinancialGoalDTO): Promise<FinancialGoalDTO> {
     const validated = upsertFinancialGoalSchema.parse(payload);
 
+    // SEC-02: Ensure resource belongs to authenticated user if updating existing goal
+    if (validated.id) {
+      await this.getById(validated.id);
+    }
+
     const dbPayload: any = {
       user_id: this.ctx.userId,
       name: validated.name,
