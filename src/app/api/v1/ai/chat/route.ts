@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FEATURES } from "@/config/features";
 import { resolveAuthContext } from "@/server/auth/resolver";
 import { AIChatDomainService } from "@/server/domain/ai/ai-chat.service";
 import { DomainError } from "@/server/errors/domain-error";
@@ -35,6 +36,10 @@ const aiChatBodySchema = z
   );
 
 export async function POST(req: Request) {
+  if (!FEATURES.ENABLE_AI) {
+    return jsonResponse({ error: "AI feature is currently disabled" }, 503);
+  }
+
   const auth = await resolveAuthContext(req);
   if (!auth.success) {
     return jsonResponse({ error: auth.error }, auth.statusCode);

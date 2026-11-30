@@ -9,6 +9,7 @@ import { useFundSources } from '@/hooks/useFundSources';
 import { useUserProfile } from '@/components/settings/hooks/useUserProfile';
 import { TransactionDialog } from '@/components/TransactionDialog';
 import { TransferDialog } from '@/components/TransferDialog';
+import { FEATURES } from '@/config/features';
 import {
   Search,
   Bell,
@@ -102,15 +103,19 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuClick }) => {
       type: 'budget',
       link: '/budget',
     },
-    {
-      id: '2',
-      title: 'AI Financial Insight',
-      message: 'Pengeluaran mingguan Anda lebih hemat Rp 450.000 dibandingkan minggu lalu.',
-      time: '2 jam yang lalu',
-      read: false,
-      type: 'ai',
-      link: '/ai-assistant',
-    },
+    ...(FEATURES.ENABLE_AI
+      ? [
+          {
+            id: '2',
+            title: 'AI Financial Insight',
+            message: 'Pengeluaran mingguan Anda lebih hemat Rp 450.000 dibandingkan minggu lalu.',
+            time: '2 jam yang lalu',
+            read: false,
+            type: 'ai' as const,
+            link: '/ai-assistant',
+          },
+        ]
+      : []),
     {
       id: '3',
       title: 'Pengingat Mutasi Rekening',
@@ -525,16 +530,18 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuClick }) => {
               <span className="ml-auto text-[11px] text-[#869288]">Dialog</span>
             </CommandItem>
 
-            <CommandItem
-              onSelect={() => handleSelectNavigation('/ai-assistant')}
-              className="cursor-pointer gap-2.5 py-2 text-[13px]"
-            >
-              <div className="w-6 h-6 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                <Bot className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-semibold text-[#172019]">Tanya AI Assistant Keuangan</span>
-              <span className="ml-auto text-[11px] text-[#869288]">AI Chat</span>
-            </CommandItem>
+            {FEATURES.ENABLE_AI && (
+              <CommandItem
+                onSelect={() => handleSelectNavigation('/ai-assistant')}
+                className="cursor-pointer gap-2.5 py-2 text-[13px]"
+              >
+                <div className="w-6 h-6 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                  <Bot className="w-3.5 h-3.5" />
+                </div>
+                <span className="font-semibold text-[#172019]">Tanya AI Assistant Keuangan</span>
+                <span className="ml-auto text-[11px] text-[#869288]">AI Chat</span>
+              </CommandItem>
+            )}
           </CommandGroup>
 
           <CommandSeparator className="my-1" />

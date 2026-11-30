@@ -4,6 +4,7 @@ import { BudgetDomainService } from "@/server/domain/budgets/budget.service";
 import { FinancialGoalDomainService } from "@/server/domain/financial-goals/financial-goal.service";
 import { NotFoundError, DatabaseOperationError } from "@/server/errors/domain-error";
 import { middleware } from "@/middleware";
+import { FEATURES } from "@/config/features";
 import { POST as AIChatPOST } from "@/app/api/v1/ai/chat/route";
 import { GET as TransactionsGET } from "@/app/api/v1/transactions/route";
 import { GET as AuthCallbackGET } from "@/app/api/auth/callback/route";
@@ -103,6 +104,16 @@ describe("SEC-02: BOLA remediation in domain services", () => {
 });
 
 describe("SEC-03: AI Chat endpoint type confusion", () => {
+  const originalEnableAi = FEATURES.ENABLE_AI;
+
+  beforeEach(() => {
+    (FEATURES as { ENABLE_AI: boolean }).ENABLE_AI = true;
+  });
+
+  afterEach(() => {
+    (FEATURES as { ENABLE_AI: boolean }).ENABLE_AI = originalEnableAi;
+  });
+
   it("returns 400 when message is a number", async () => {
     const req = new Request("http://localhost/api/v1/ai/chat", {
       method: "POST",
