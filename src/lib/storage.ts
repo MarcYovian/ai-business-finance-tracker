@@ -1,4 +1,5 @@
 import {
+  AccountType,
   Beneficiary,
   Budget,
   BudgetDetail,
@@ -9,7 +10,7 @@ import {
   Transaction,
   User,
 } from "@/types/finance";
-import { apiClient } from "./api-client";
+import { apiClient, AccountTypeDTO, FundSourceDTO } from "./api-client";
 
 const STORAGE_KEYS = {
   OPENAI_KEY: "ai-fi-openai-key",
@@ -164,23 +165,83 @@ export const categoryStorage = {
   },
 };
 
+const mapAccountTypeDto = (dto: AccountTypeDTO, fallbackUserId = ""): AccountType => ({
+  id: dto.id,
+  user_id: dto.userId || fallbackUserId,
+  code: dto.code,
+  name: dto.name,
+  icon: dto.icon ?? null,
+  color: dto.color ?? null,
+  is_default: dto.isDefault,
+  sort_order: dto.sortOrder,
+  created_at: dto.createdAt,
+  updated_at: dto.updatedAt,
+});
+
+export const accountTypeStorage = {
+  getAll: async (userId?: string): Promise<AccountType[]> => {
+    const types = await apiClient.accountTypes.list();
+    return types.map((t) => mapAccountTypeDto(t, userId || ""));
+  },
+
+  create: async (payload: {
+    name: string;
+    code?: string;
+    icon?: string | null;
+    color?: string | null;
+    sortOrder?: number;
+  }): Promise<AccountType> => {
+    const result = await apiClient.accountTypes.create(payload);
+    return mapAccountTypeDto(result);
+  },
+
+  update: async (
+    id: string,
+    updates: {
+      name?: string;
+      icon?: string | null;
+      color?: string | null;
+      sortOrder?: number;
+    }
+  ): Promise<AccountType> => {
+    const result = await apiClient.accountTypes.update(id, updates);
+    return mapAccountTypeDto(result);
+  },
+
+  delete: async (id: string): Promise<void> => {
+    await apiClient.accountTypes.delete(id);
+  },
+};
+
+const mapFundSourceDto = (f: FundSourceDTO, fallbackUserId = ""): FundSource => ({
+  id: f.id,
+  user_id: f.userId || fallbackUserId,
+  name: f.name,
+  type: f.type || "bank",
+  account_type_id: f.accountTypeId ?? null,
+  account_type_name: f.accountTypeName ?? null,
+  account_type_icon: f.accountTypeIcon ?? null,
+  account_type_color: f.accountTypeColor ?? null,
+  parent_id: f.parentId ?? null,
+  target_amount: f.targetAmount ?? null,
+  pocket_kind: f.pocketKind ?? null,
+  pockets: f.pockets ? f.pockets.map((p) => mapFundSourceDto(p, fallbackUserId)) : undefined,
+  pockets_balance: f.pocketsBalance,
+  total_balance: f.totalBalance,
+  balance: f.balance,
+  account_number: f.accountNumber || null,
+  account_holder_name: f.accountHolderName || null,
+  card_expiry: f.cardExpiry || null,
+  color_theme: f.colorTheme || null,
+  is_active: f.isActive ?? true,
+  created_at: f.createdAt,
+});
+
 // Fund Source operations via REST API Client
 export const fundSourceStorage = {
   getAll: async (userId?: string): Promise<FundSource[]> => {
     const sources = await apiClient.fundSources.list(false);
-    return sources.map((f) => ({
-      id: f.id,
-      user_id: f.userId || userId || "",
-      name: f.name,
-      type: (f.type as any) || "bank",
-      balance: f.balance,
-      account_number: f.accountNumber || null,
-      account_holder_name: f.accountHolderName || null,
-      card_expiry: f.cardExpiry || null,
-      color_theme: f.colorTheme || null,
-      is_active: f.isActive ?? true,
-      created_at: f.createdAt,
-    }));
+    return sources.map((f) => mapFundSourceDto(f, userId || ""));
   },
 
   create: async (
@@ -189,37 +250,44 @@ export const fundSourceStorage = {
     userId: string,
     extra?: Partial<FundSource>
   ): Promise<FundSource> => {
-    const result = await apiClient.fundSources.create({
+    const payload: Parameters<typeof apiClient.fundSources.create>[0] = {
       name,
       balance,
-      type: (extra?.type as any) || "bank",
+      type: extra?.type || (extra?.account_type_id || extra?.parent_id ? undefined : "bank"),
       accountNumber: extra?.account_number || null,
       accountHolderName: extra?.account_holder_name || null,
       cardExpiry: extra?.card_expiry || null,
       colorTheme: extra?.color_theme || "lime",
       isActive: extra?.is_active ?? true,
-    });
-
-    return {
-      id: result.id,
-      name: result.name,
-      balance: result.balance,
-      user_id: result.userId || userId,
-      type: (result.type as any) || "bank",
-      created_at: result.createdAt,
-      account_number: result.accountNumber || null,
-      account_holder_name: result.accountHolderName || null,
-      card_expiry: result.cardExpiry || null,
-      color_theme: result.colorTheme || null,
-      is_active: result.isActive ?? true,
     };
+
+    if (extra?.account_type_id !== undefined && extra.account_type_id !== null) {
+      payload.accountTypeId = extra.account_type_id;
+    }
+    if (extra?.parent_id !== undefined) {
+      payload.parentId = extra.parent_id;
+    }
+    if (extra?.target_amount !== undefined) {
+      payload.targetAmount = extra.target_amount;
+    }
+    if (extra?.pocket_kind !== undefined) {
+      payload.pocketKind = extra.pocket_kind;
+    }
+
+    const result = await apiClient.fundSources.create(payload);
+
+    return mapFundSourceDto(result, userId);
   },
 
   update: async (id: string, updates: Partial<FundSource>): Promise<void> => {
     await apiClient.fundSources.update(id, {
       name: updates.name,
       balance: updates.balance,
-      type: updates.type as any,
+      accountTypeId: updates.account_type_id ?? undefined,
+      type: updates.type,
+      parentId: updates.parent_id !== undefined ? updates.parent_id : undefined,
+      targetAmount: updates.target_amount !== undefined ? updates.target_amount : undefined,
+      pocketKind: updates.pocket_kind !== undefined ? updates.pocket_kind : undefined,
       accountNumber: updates.account_number,
       accountHolderName: updates.account_holder_name,
       cardExpiry: updates.card_expiry,

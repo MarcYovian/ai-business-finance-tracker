@@ -160,12 +160,27 @@ describe("Unified Domain Service Layer Tests", () => {
         },
       ];
 
-      const queryBuilder = {
+      const fundQueryBuilder = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         order: vi.fn().mockImplementation(() => Promise.resolve({ data: mockAccounts, error: null })),
       };
-      mockSupabase.from.mockReturnValue(queryBuilder);
+      const accountTypeQueryBuilder = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockImplementation(() =>
+          Promise.resolve({
+            data: [
+              { id: "at-bank", code: "bank", name: "Bank", icon: "landmark", color: "#529E42" },
+              { id: "at-cash", code: "cash", name: "Cash", icon: "banknote", color: "#84CC16" },
+            ],
+            error: null,
+          })
+        ),
+      };
+      mockSupabase.from.mockImplementation((table: string) =>
+        table === "account_types" ? accountTypeQueryBuilder : fundQueryBuilder
+      );
 
       const service = new FundSourceDomainService(mockAuthContext);
       const summary = await service.getBalanceSummary();

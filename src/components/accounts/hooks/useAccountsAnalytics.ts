@@ -1,22 +1,29 @@
 import { useMemo } from 'react';
-import { FundSource, Transaction } from '@/types/finance';
+import { AccountType, FundSource, Transaction } from '@/types/finance';
 import {
   AccountWithAnalytics,
   BalanceDistributionItem,
   SpendingByAccountItem,
   MonthlyTrendItem,
 } from '../types';
-import { ACCOUNT_TYPE_LABELS, ACCOUNT_TYPE_COLORS, SPENDING_PALETTE } from '../constants';
+import {
+  ACCOUNT_TYPE_LABELS,
+  getAccountTypeLabel,
+  getAccountTypeColorHex,
+  SPENDING_PALETTE,
+} from '../constants';
 
 interface UseAccountsAnalyticsParams {
   fundSources: FundSource[];
   transactions: Transaction[];
+  accountTypes?: AccountType[];
   trendMonths?: number;
 }
 
 export function useAccountsAnalytics({
   fundSources,
   transactions,
+  accountTypes = [],
   trendMonths = 6,
 }: UseAccountsAnalyticsParams) {
   // Current date markers
@@ -182,64 +189,61 @@ export function useAccountsAnalytics({
     });
   }, [fundSources, transactions, currentYear, currentMonth]);
 
-  // 6. Balance Distribution
+  // 6. Balance Distribution (dynamic across all account_types)
   const balanceDistribution = useMemo<BalanceDistributionItem[]>(() => {
-    const typeTotals: Record<string, number> = {
-      bank: 0,
-      wallet: 0,
-      cash: 0,
-      credit_card: 0,
-    };
+    const typeTotals = new Map<string, number>();
+    const typeMeta = new Map<string, { name?: string | null; color?: string | null }>();
+
+    for (const at of accountTypes) {
+      typeTotals.set(at.code, 0);
+      typeMeta.set(at.code, { name: at.name, color: at.color });
+    }
+
+    // Ensure known default types exist if accountTypes is not loaded yet
+    if (accountTypes.length === 0) {
+      for (const code of ['bank', 'wallet', 'cash', 'credit_card']) {
+        typeTotals.set(code, 0);
+      }
+    }
 
     for (const fs of activeFundSources) {
-      const t = fs.type || 'bank';
-      if (typeTotals[t] !== undefined) {
-        typeTotals[t] += fs.balance;
-      } else {
-        typeTotals.bank += fs.balance;
+      const code = fs.type || 'other';
+      typeTotals.set(code, (typeTotals.get(code) ?? 0) + fs.balance);
+      if (!typeMeta.has(code)) {
+        typeMeta.set(code, {
+          name: fs.account_type_name,
+          color: fs.account_type_color,
+        });
       }
     }
 
     // Gross positive total to calculate percentage
-    const grossPositive = Object.values(typeTotals)
-      .filter((v) => v > 0)
-      .reduce((sum, v) => sum + v, 0);
-
+    let grossPositive = 0;
+    typeTotals.forEach((v) => {
+      if (v > 0) grossPositive += v;
+    });
     const baseGross = grossPositive > 0 ? grossPositive : 1;
 
-    const list: BalanceDistributionItem[] = [
-      {
-        type: 'bank',
-        label: ACCOUNT_TYPE_LABELS.bank,
-        total: typeTotals.bank,
-        percentage: Math.round((typeTotals.bank / baseGross) * 100),
-        color: ACCOUNT_TYPE_COLORS.bank.hex,
-      },
-      {
-        type: 'wallet',
-        label: ACCOUNT_TYPE_LABELS.wallet,
-        total: typeTotals.wallet,
-        percentage: Math.round((typeTotals.wallet / baseGross) * 100),
-        color: ACCOUNT_TYPE_COLORS.wallet.hex,
-      },
-      {
-        type: 'cash',
-        label: ACCOUNT_TYPE_LABELS.cash,
-        total: typeTotals.cash,
-        percentage: Math.round((typeTotals.cash / baseGross) * 100),
-        color: ACCOUNT_TYPE_COLORS.cash.hex,
-      },
-      {
-        type: 'credit_card',
-        label: ACCOUNT_TYPE_LABELS.credit_card,
-        total: typeTotals.credit_card,
-        percentage: Math.round((typeTotals.credit_card / baseGross) * 100),
-        color: ACCOUNT_TYPE_COLORS.credit_card.hex,
-      },
-    ];
+    const list: BalanceDistributionItem[] = [];
+    let idx = 0;
+    typeTotals.forEach((total, code) => {
+      // Skip empty non-default custom types if they have 0 balance and weren't in accountTypes
+      if (total === 0 && !ACCOUNT_TYPE_LABELS[code] && !accountTypes.some((a) => a.code === code)) {
+        return;
+      }
+      const meta = typeMeta.get(code);
+      list.push({
+        type: code,
+        label: getAccountTypeLabel(code, meta?.name),
+        total,
+        percentage: Math.round((total / baseGross) * 100),
+        color: getAccountTypeColorHex(code, meta?.color, idx),
+      });
+      idx += 1;
+    });
 
     return list;
-  }, [activeFundSources]);
+  }, [activeFundSources, accountTypes]);
 
   // 7. Spending by Account (This Month)
   const spendingByAccount = useMemo<SpendingByAccountItem[]>(() => {
@@ -256,6 +260,7 @@ export function useAccountsAnalytics({
     const items: SpendingByAccountItem[] = [];
     const fsMap = new Map(fundSources.map((fs) => [fs.id, fs]));
 
+    let colorIdx = 0;
     spendingMap.forEach((amount, fsId) => {
       const fs = fsMap.get(fsId);
       if (fs) {
@@ -264,8 +269,9 @@ export function useAccountsAnalytics({
           name: fs.name,
           type: fs.type,
           amount,
-          color: ACCOUNT_TYPE_COLORS[fs.type]?.hex || SPENDING_PALETTE[0],
+          color: getAccountTypeColorHex(fs.type, fs.account_type_color, colorIdx),
         });
+        colorIdx += 1;
       }
     });
 

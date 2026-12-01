@@ -3,6 +3,7 @@ import {
   storage,
   userStorage,
   categoryStorage,
+  accountTypeStorage,
   fundSourceStorage,
   transactionStorage,
   aiConfigStorage,
@@ -16,6 +17,12 @@ vi.mock('@/lib/api-client', () => ({
     categories: {
       list: vi.fn(),
       getById: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    accountTypes: {
+      list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -166,6 +173,122 @@ describe('Storage (REST API Bridge)', () => {
     });
   });
 
+  describe('accountTypeStorage', () => {
+    it('fetches and maps account types via apiClient', async () => {
+      const mockTypes = [
+        {
+          id: 'at-1',
+          userId: '',
+          code: 'bank',
+          name: 'Bank Account',
+          icon: 'Landmark',
+          color: '#3b82f6',
+          isDefault: true,
+          sortOrder: 1,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-02T00:00:00Z',
+        },
+        {
+          id: 'at-2',
+          userId: 'user-1',
+          code: 'crypto',
+          name: 'Crypto Wallet',
+          icon: null,
+          color: null,
+          isDefault: false,
+          sortOrder: 5,
+          createdAt: '2026-01-03T00:00:00Z',
+          updatedAt: '2026-01-03T00:00:00Z',
+        },
+      ];
+      (apiClient.accountTypes.list as any).mockResolvedValue(mockTypes);
+
+      const types = await accountTypeStorage.getAll('user-1');
+
+      expect(apiClient.accountTypes.list).toHaveBeenCalledTimes(1);
+      expect(types).toEqual([
+        {
+          id: 'at-1',
+          user_id: 'user-1',
+          code: 'bank',
+          name: 'Bank Account',
+          icon: 'Landmark',
+          color: '#3b82f6',
+          is_default: true,
+          sort_order: 1,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-02T00:00:00Z',
+        },
+        {
+          id: 'at-2',
+          user_id: 'user-1',
+          code: 'crypto',
+          name: 'Crypto Wallet',
+          icon: null,
+          color: null,
+          is_default: false,
+          sort_order: 5,
+          created_at: '2026-01-03T00:00:00Z',
+          updated_at: '2026-01-03T00:00:00Z',
+        },
+      ]);
+    });
+
+    it('creates, updates, and deletes an account type via apiClient', async () => {
+      const createdDto = {
+        id: 'at-3',
+        userId: 'user-1',
+        code: 'reksadana',
+        name: 'Reksa Dana',
+        icon: 'TrendingUp',
+        color: '#10b981',
+        isDefault: false,
+        sortOrder: 6,
+        createdAt: '2026-01-04T00:00:00Z',
+        updatedAt: '2026-01-04T00:00:00Z',
+      };
+      (apiClient.accountTypes.create as any).mockResolvedValue(createdDto);
+
+      const created = await accountTypeStorage.create({
+        name: 'Reksa Dana',
+        code: 'reksadana',
+        icon: 'TrendingUp',
+        color: '#10b981',
+        sortOrder: 6,
+      });
+
+      expect(apiClient.accountTypes.create).toHaveBeenCalledWith({
+        name: 'Reksa Dana',
+        code: 'reksadana',
+        icon: 'TrendingUp',
+        color: '#10b981',
+        sortOrder: 6,
+      });
+      expect(created.id).toBe('at-3');
+      expect(created.is_default).toBe(false);
+      expect(created.sort_order).toBe(6);
+
+      const updatedDto = { ...createdDto, name: 'Reksa Dana Pasar Uang', sortOrder: 2 };
+      (apiClient.accountTypes.update as any).mockResolvedValue(updatedDto);
+
+      const updated = await accountTypeStorage.update('at-3', {
+        name: 'Reksa Dana Pasar Uang',
+        sortOrder: 2,
+      });
+
+      expect(apiClient.accountTypes.update).toHaveBeenCalledWith('at-3', {
+        name: 'Reksa Dana Pasar Uang',
+        sortOrder: 2,
+      });
+      expect(updated.name).toBe('Reksa Dana Pasar Uang');
+      expect(updated.sort_order).toBe(2);
+
+      (apiClient.accountTypes.delete as any).mockResolvedValue(undefined);
+      await accountTypeStorage.delete('at-3');
+      expect(apiClient.accountTypes.delete).toHaveBeenCalledWith('at-3');
+    });
+  });
+
   describe('fundSourceStorage', () => {
     it('creates a fund source via apiClient', async () => {
       const mockFundSource = {
@@ -199,6 +322,146 @@ describe('Storage (REST API Bridge)', () => {
       expect(fundSource.id).toBe('fs1');
       expect(fundSource.name).toBe('BCA');
       expect(fundSource.balance).toBe(100000);
+    });
+
+    it('fetches and maps custom account types and nested multi-pockets', async () => {
+      const mockList = [
+        {
+          id: 'fs-parent',
+          userId: 'user1',
+          name: 'Jago Utama',
+          type: 'bank',
+          accountTypeId: 'at-1',
+          accountTypeName: 'Bank Account',
+          accountTypeIcon: 'Landmark',
+          accountTypeColor: '#3b82f6',
+          parentId: null,
+          targetAmount: null,
+          pocketKind: null,
+          balance: 2000000,
+          pocketsBalance: 1500000,
+          totalBalance: 3500000,
+          accountNumber: '123456',
+          accountHolderName: 'Yann',
+          cardExpiry: null,
+          colorTheme: 'emerald',
+          isActive: true,
+          createdAt: '2026-01-01T00:00:00Z',
+          pockets: [
+            {
+              id: 'fs-pocket-1',
+              userId: 'user1',
+              name: 'Kantong Pajak',
+              type: 'bank',
+              accountTypeId: 'at-1',
+              accountTypeName: 'Bank Account',
+              accountTypeIcon: 'Landmark',
+              accountTypeColor: '#3b82f6',
+              parentId: 'fs-parent',
+              targetAmount: 5000000,
+              pocketKind: 'saving',
+              balance: 1500000,
+              accountNumber: null,
+              accountHolderName: null,
+              cardExpiry: null,
+              colorTheme: 'amber',
+              isActive: true,
+              createdAt: '2026-01-02T00:00:00Z',
+            },
+          ],
+        },
+      ];
+      (apiClient.fundSources.list as any).mockResolvedValue(mockList);
+
+      const sources = await fundSourceStorage.getAll('user1');
+
+      expect(apiClient.fundSources.list).toHaveBeenCalledWith(false);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]).toMatchObject({
+        id: 'fs-parent',
+        account_type_id: 'at-1',
+        account_type_name: 'Bank Account',
+        account_type_icon: 'Landmark',
+        account_type_color: '#3b82f6',
+        parent_id: null,
+        pockets_balance: 1500000,
+        total_balance: 3500000,
+      });
+      expect(sources[0].pockets).toHaveLength(1);
+      expect(sources[0].pockets?.[0]).toMatchObject({
+        id: 'fs-pocket-1',
+        parent_id: 'fs-parent',
+        target_amount: 5000000,
+        pocket_kind: 'saving',
+        balance: 1500000,
+      });
+    });
+
+    it('creates and updates a pocket with account_type_id and parent_id', async () => {
+      const mockPocket = {
+        id: 'fs-pocket-new',
+        userId: 'user1',
+        name: 'Dana Darurat',
+        type: 'bank',
+        accountTypeId: 'at-1',
+        parentId: 'fs-parent',
+        targetAmount: 10000000,
+        pocketKind: 'saving',
+        balance: 500000,
+        accountNumber: null,
+        accountHolderName: null,
+        cardExpiry: null,
+        colorTheme: 'lime',
+        isActive: true,
+        createdAt: '2026-01-05T00:00:00Z',
+      };
+      (apiClient.fundSources.create as any).mockResolvedValue(mockPocket);
+
+      const created = await fundSourceStorage.create('Dana Darurat', 500000, 'user1', {
+        account_type_id: 'at-1',
+        parent_id: 'fs-parent',
+        target_amount: 10000000,
+        pocket_kind: 'saving',
+      });
+
+      expect(apiClient.fundSources.create).toHaveBeenCalledWith({
+        name: 'Dana Darurat',
+        balance: 500000,
+        type: undefined,
+        accountNumber: null,
+        accountHolderName: null,
+        cardExpiry: null,
+        colorTheme: 'lime',
+        isActive: true,
+        accountTypeId: 'at-1',
+        parentId: 'fs-parent',
+        targetAmount: 10000000,
+        pocketKind: 'saving',
+      });
+      expect(created.parent_id).toBe('fs-parent');
+      expect(created.account_type_id).toBe('at-1');
+      expect(created.target_amount).toBe(10000000);
+      expect(created.pocket_kind).toBe('saving');
+
+      (apiClient.fundSources.update as any).mockResolvedValue(undefined);
+      await fundSourceStorage.update('fs-pocket-new', {
+        name: 'Dana Darurat Bisnes',
+        account_type_id: 'at-2',
+        parent_id: 'fs-parent',
+        target_amount: 15000000,
+        pocket_kind: 'spending',
+      });
+
+      expect(apiClient.fundSources.update).toHaveBeenCalledWith(
+        'fs-pocket-new',
+        expect.objectContaining({
+          name: 'Dana Darurat Bisnes',
+          accountTypeId: 'at-2',
+          parentId: 'fs-parent',
+          targetAmount: 15000000,
+          pocketKind: 'spending',
+        })
+      );
     });
   });
 

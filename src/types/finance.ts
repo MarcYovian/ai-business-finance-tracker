@@ -1,5 +1,18 @@
 export type TransactionType = "income" | "expense" | "transfer";
-export type FundType = "bank" | "cash" | "credit_card" | "wallet" | "other";
+export type FundType = string;
+
+export interface AccountType {
+  id: string;
+  user_id: string;
+  code: string;
+  name: string;
+  icon?: string | null;
+  color?: string | null;
+  is_default: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface User {
   id: string;
@@ -60,6 +73,16 @@ export interface FundSource {
   user_id: string;
   name: string;
   type: FundType;
+  account_type_id?: string | null;
+  account_type_name?: string | null;
+  account_type_icon?: string | null;
+  account_type_color?: string | null;
+  parent_id?: string | null;
+  target_amount?: number | null;
+  pocket_kind?: string | null;
+  pockets?: FundSource[];
+  pockets_balance?: number;
+  total_balance?: number;
   balance: number;
   created_at: string;
   account_number?: string | null;

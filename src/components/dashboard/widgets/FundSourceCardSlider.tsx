@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Wallet, Coins } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
 import { FundSource } from '@/types/finance';
+import { getAccountTypeLabel } from '@/components/accounts/constants';
 import { CARD_THEMES } from '../constants';
 import { QuickActionsWidget } from './QuickActionsWidget';
 
@@ -22,13 +23,23 @@ export function FundSourceCardSlider({
   const [activeCardIndex, setActiveCardIndex] = useState<number>(0);
 
   const activeFundSources = useMemo(() => {
-    return fundSources.filter((fs) => fs.is_active !== false);
+    return fundSources.filter((fs) => fs.is_active !== false && !fs.parent_id);
   }, [fundSources]);
 
   // Current selected card in slider
   const currentCard = activeFundSources[activeCardIndex] || activeFundSources[0];
   const nextCardIndex = (activeCardIndex + 1) % (activeFundSources.length || 1);
   const nextCard = activeFundSources[nextCardIndex];
+
+  const currentCardPocketsCount = useMemo(() => {
+    if (!currentCard) return 0;
+    if (currentCard.pockets) return currentCard.pockets.length;
+    return fundSources.filter((fs) => fs.parent_id === currentCard.id).length;
+  }, [currentCard, fundSources]);
+
+  const currentCardDisplayBalance = currentCard
+    ? currentCard.total_balance ?? currentCard.balance
+    : 0;
 
   const currentTheme = CARD_THEMES[currentCard?.color_theme || 'lime'] || CARD_THEMES.lime;
 
@@ -94,17 +105,20 @@ export function FundSourceCardSlider({
                 />
 
                 {/* Top: Card Type & Bank/Brand Name */}
-                <div className="flex items-center justify-between relative z-10">
-                  <span
-                    className={`text-[9.5px] uppercase font-bold tracking-wider ${currentTheme.subText}`}
-                  >
-                    {currentCard.type === 'cash'
-                      ? 'Kas Tunai'
-                      : currentCard.type === 'wallet'
-                      ? 'E-Wallet'
-                      : 'Kartu Rekening'}
-                  </span>
-                  <span className="text-[13px] font-extrabold italic tracking-wider font-sans">
+                <div className="flex items-center justify-between relative z-10 gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`text-[9.5px] uppercase font-bold tracking-wider truncate ${currentTheme.subText}`}
+                    >
+                      {getAccountTypeLabel(currentCard.type, currentCard.account_type_name)}
+                    </span>
+                    {currentCardPocketsCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-black/15 text-[9px] font-bold shrink-0">
+                        {currentCardPocketsCount} Kantong
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[13px] font-extrabold italic tracking-wider font-sans truncate">
                     {currentCard.name.toUpperCase()}
                   </span>
                 </div>
@@ -123,7 +137,7 @@ export function FundSourceCardSlider({
                     </div>
                   )}
                   <span className="font-extrabold text-[17px] font-sans tracking-tight">
-                    {formatCurrency(currentCard.balance)}
+                    {formatCurrency(currentCardDisplayBalance)}
                   </span>
                 </div>
 

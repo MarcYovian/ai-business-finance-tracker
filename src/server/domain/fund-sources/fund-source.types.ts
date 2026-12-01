@@ -1,10 +1,20 @@
-export type FundSourceType = "bank" | "cash" | "e-wallet" | "wallet" | "credit_card" | "other";
+export type FundSourceType = string;
 
 export interface FundSourceDTO {
   id: string;
   userId: string;
   name: string;
   type: FundSourceType;
+  accountTypeId?: string | null;
+  accountTypeName?: string | null;
+  accountTypeIcon?: string | null;
+  accountTypeColor?: string | null;
+  parentId?: string | null;
+  targetAmount?: number | null;
+  pocketKind?: string | null;
+  pockets?: FundSourceDTO[];
+  pocketsBalance?: number;
+  totalBalance?: number;
   balance: number; // Rupiah murni (e.g. 1500000)
   accountNumber?: string | null;
   accountHolderName?: string | null;
@@ -16,8 +26,12 @@ export interface FundSourceDTO {
 
 export interface CreateFundSourceDTO {
   name: string;
-  type: FundSourceType;
-  balance: number; // Rupiah murni
+  accountTypeId?: string;
+  type?: FundSourceType;
+  parentId?: string | null;
+  targetAmount?: number | null;
+  pocketKind?: string | null;
+  balance?: number; // Rupiah murni
   accountNumber?: string | null;
   accountHolderName?: string | null;
   cardExpiry?: string | null;
@@ -27,7 +41,11 @@ export interface CreateFundSourceDTO {
 
 export interface UpdateFundSourceDTO {
   name?: string;
+  accountTypeId?: string;
   type?: FundSourceType;
+  parentId?: string | null;
+  targetAmount?: number | null;
+  pocketKind?: string | null;
   accountNumber?: string | null;
   accountHolderName?: string | null;
   cardExpiry?: string | null;
@@ -38,7 +56,7 @@ export interface UpdateFundSourceDTO {
 export interface BalanceSummaryDTO {
   totalBalance: number; // Rupiah murni
   accountCount: number;
-  byType: Record<FundSourceType, number>;
+  byType: Record<string, number>;
   accounts: FundSourceDTO[];
 }
 

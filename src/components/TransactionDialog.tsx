@@ -47,6 +47,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { format } from "date-fns";
+import { formatFundSourceOptionLabel } from "./TransferDialog";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Calendar } from "./ui/calendar";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -182,6 +183,16 @@ export const TransactionDialog = ({
     type === "transfer" ? undefined : type
   );
   const { data: fundSources = [] } = useFundSources(user?.id || "");
+
+  const parentNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const fs of fundSources) {
+      if (!fs.parent_id) {
+        map.set(fs.id, fs.name);
+      }
+    }
+    return map;
+  }, [fundSources]);
 
   // Get budget for the transaction month
   const selectedDate = transactionDate ? new Date(transactionDate) : new Date();
@@ -712,7 +723,7 @@ export const TransactionDialog = ({
                           <SelectItem value="__none">None</SelectItem>
                           {fundSources.map((source) => (
                             <SelectItem key={source.id} value={source.id}>
-                              {source.name} ({formatCurrency(source.balance)})
+                              {formatFundSourceOptionLabel(source, parentNameMap)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -740,7 +751,7 @@ export const TransactionDialog = ({
                           <SelectItem value="__none">None</SelectItem>
                           {fundSources.map((source) => (
                             <SelectItem key={source.id} value={source.id}>
-                              {source.name} ({formatCurrency(source.balance)})
+                              {formatFundSourceOptionLabel(source, parentNameMap)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -776,7 +787,7 @@ export const TransactionDialog = ({
                         <SelectItem value="__none">None</SelectItem>
                         {fundSources.map((source) => (
                           <SelectItem key={source.id} value={source.id}>
-                            {source.name} ({formatCurrency(source.balance)})
+                            {formatFundSourceOptionLabel(source, parentNameMap)}
                           </SelectItem>
                         ))}
                       </SelectContent>

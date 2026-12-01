@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     return jsonResponse({ data });
   } catch (err: any) {
     const status = err instanceof DomainError ? err.statusCode : 500;
-    return jsonResponse({ error: err.message }, status);
+    return jsonResponse({ error: err.message, code: err.code }, status);
   }
 }
 
@@ -43,6 +43,6 @@ export async function POST(req: Request) {
     return jsonResponse({ data }, 201);
   } catch (err: any) {
     const status = err instanceof DomainError ? err.statusCode : 400;
-    return jsonResponse({ error: err.message, details: (err as any).details }, status);
+    return jsonResponse({ error: err.message, code: err.code, details: (err as any).details }, status);
   }
 }
