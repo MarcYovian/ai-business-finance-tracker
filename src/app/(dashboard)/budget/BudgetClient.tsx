@@ -45,12 +45,8 @@ function BudgetInner({ userId: propUserId }: { userId?: string }) {
       const d = new Date(monthParam);
       if (!isNaN(d.getTime())) return d;
     }
-    // Default to November 2026 to show active data or current date
     const now = new Date();
-    if (now.getFullYear() === 2026 && now.getMonth() === 9) {
-      return new Date(2026, 10, 1); // November 2026
-    }
-    return new Date(2026, 10, 1);
+    return new Date(now.getFullYear(), now.getMonth(), 1);
   });
 
   // Dialog states
