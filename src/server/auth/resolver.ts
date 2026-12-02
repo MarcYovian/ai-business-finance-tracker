@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
 import { AuthContext, AuthResolutionResult } from "./types";
 import { hashApiKey, isPersonalApiKey } from "./api-key";
 
@@ -60,7 +61,11 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
     const name = parts.shift()?.trim();
     if (name) {
       const val = parts.join("=").trim();
-      list[name] = decodeURIComponent(val);
+      try {
+        list[name] = decodeURIComponent(val);
+      } catch {
+        list[name] = val;
+      }
     }
   });
 
@@ -156,41 +161,43 @@ export async function resolveAuthContext(
 
   if (cookieHeader) {
     const cookies = parseCookies(cookieHeader);
-    // Find Supabase auth cookie (usually sb-<ref>-auth-token or supabase-auth-token)
-    let authToken = "";
-    for (const [name, val] of Object.entries(cookies)) {
-      if (name.includes("-auth-token") || name === "sb-access-token") {
-        try {
-          // If stored as JSON string [access_token, refresh_token]
-          const parsed = JSON.parse(val);
-          if (Array.isArray(parsed) && parsed[0]) {
-            authToken = parsed[0];
-            break;
-          } else if (parsed?.access_token) {
-            authToken = parsed.access_token;
-            break;
-          }
-        } catch {
-          // Plain token string
-          authToken = val;
-          break;
-        }
-      }
+
+    const ssrClient = createServerClient(url, anonKey, {
+      cookies: {
+        getAll: () => Object.entries(cookies).map(([name, value]) => ({ name, value })),
+        setAll: () => {},
+      },
+    });
+
+    const { data, error } = await ssrClient.auth.getUser();
+    if (!error && data?.user) {
+      return {
+        success: true,
+        context: {
+          userId: data.user.id,
+          email: data.user.email,
+          authMethod: "session_cookie",
+          scopes: ["*"],
+          supabase: ssrClient,
+        },
+      };
     }
 
-    if (authToken) {
+    // Fallback for legacy plain sb-access-token cookie
+    const legacyAccessToken = cookies["sb-access-token"];
+    if (legacyAccessToken) {
       const cookieClient = createClient(url, anonKey, {
         auth: { persistSession: false },
-        global: { headers: { Authorization: `Bearer ${authToken}` } },
+        global: { headers: { Authorization: `Bearer ${legacyAccessToken}` } },
       });
 
-      const { data, error } = await cookieClient.auth.getUser(authToken);
-      if (!error && data?.user) {
+      const { data: legacyData, error: legacyError } = await cookieClient.auth.getUser(legacyAccessToken);
+      if (!legacyError && legacyData?.user) {
         return {
           success: true,
           context: {
-            userId: data.user.id,
-            email: data.user.email,
+            userId: legacyData.user.id,
+            email: legacyData.user.email,
             authMethod: "session_cookie",
             scopes: ["*"],
             supabase: cookieClient,
