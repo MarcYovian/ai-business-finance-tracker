@@ -60,6 +60,26 @@ const nextConfig = {
           },
         ],
       },
+      {
+        source: '/api-docs',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net",
+              "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.scalar.com",
+              "img-src 'self' data: https: blob:",
+              "font-src 'self' data: https://fonts.scalar.com https://cdn.jsdelivr.net",
+              "connect-src 'self' https: wss:",
+              "frame-ancestors 'none'",
+              "object-src 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+            ].join('; '),
+          },
+        ],
+      },
     ];
   },
   async redirects() {
