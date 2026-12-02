@@ -1,6 +1,13 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+const PUBLIC_DOCS_PATHS = new Set([
+  '/api/openapi.json',
+  '/api-docs',
+  '/llms.txt',
+  '/llms-full.txt',
+]);
+
 export async function middleware(request: NextRequest) {
   // SEC-10: Block TRACE method to prevent cross-site tracing (XST)
   if (request.method === 'TRACE') {
@@ -12,6 +19,10 @@ export async function middleware(request: NextRequest) {
       headers: request.headers,
     },
   });
+
+  if (PUBLIC_DOCS_PATHS.has(request.nextUrl.pathname)) {
+    return response;
+  }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -76,6 +87,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|api/mcp|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/mcp|api/openapi\\.json|api-docs|llms\\.txt|llms-full\\.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

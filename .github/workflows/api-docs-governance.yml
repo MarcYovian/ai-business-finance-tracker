@@ -1,0 +1,60 @@
+name: API Docs Governance
+
+on:
+  pull_request:
+    paths:
+      - "src/app/api/**"
+      - "src/server/**"
+      - "docs/api/**"
+      - "scripts/generate-openapi.mjs"
+      - ".github/workflows/api-docs-governance.yml"
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "src/app/api/**"
+      - "src/server/**"
+      - "docs/api/**"
+      - "scripts/generate-openapi.mjs"
+      - ".github/workflows/api-docs-governance.yml"
+
+jobs:
+  openapi-governance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check OpenAPI spec drift
+        run: |
+          npm run openapi:generate
+          git diff --exit-code docs/api/openapi.json
+
+      - name: Lint OpenAPI spec with vacuum
+        run: npx --yes @quobix/vacuum lint docs/api/openapi.json
+
+      - name: Check for breaking API changes (oasdiff)
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE_REF="${{ github.base_ref }}"
+          if git cat-file -e "origin/${BASE_REF}:docs/api/openapi.json" 2>/dev/null; then
+            git show "origin/${BASE_REF}:docs/api/openapi.json" > "${RUNNER_TEMP:-/tmp}/openapi-base.json"
+            BIN_DIR="${RUNNER_TEMP:-/tmp}/bin"
+            mkdir -p "$BIN_DIR"
+            curl -fsSL https://raw.githubusercontent.com/oasdiff/oasdiff/main/install.sh | INSTALL_DIR="$BIN_DIR" sh
+            "$BIN_DIR/oasdiff" breaking "${RUNNER_TEMP:-/tmp}/openapi-base.json" docs/api/openapi.json --fail-on ERR
+          else
+            echo "docs/api/openapi.json does not exist on origin/${BASE_REF} yet; skipping breaking-change diff."
+          fi

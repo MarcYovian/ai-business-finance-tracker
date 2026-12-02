@@ -1,0 +1,5852 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Business Finance Tracker API",
+    "version": "2.0.0",
+    "description": "Code-first OpenAPI 3.1 specification for AI Business Finance Tracker REST API (/api/v1/*) and MCP Streamable HTTP server (/api/mcp). All monetary amounts in REST & MCP payloads are in pure Rupiah (IDR), converted to/from integer cents in PostgreSQL.",
+    "contact": {
+      "name": "AI Business Finance Tracker"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current deployment origin"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Auth",
+      "description": "Supabase OAuth/PKCE authentication callback endpoint."
+    },
+    {
+      "name": "Transactions",
+      "description": "Create, list, update, delete, and transfer financial transactions (amounts in pure Rupiah)."
+    },
+    {
+      "name": "Fund Sources",
+      "description": "Manage bank accounts, e-wallets, cash accounts, and multi-pocket sub-accounts."
+    },
+    {
+      "name": "Account Types",
+      "description": "Manage built-in and custom fund source account types."
+    },
+    {
+      "name": "Categories",
+      "description": "Manage income and expense categories and subcategories."
+    },
+    {
+      "name": "Budgets",
+      "description": "Monthly budget planning, historical budgets, and category utilization breakdowns."
+    },
+    {
+      "name": "Beneficiaries",
+      "description": "Manage saved transfer recipient contacts (bank and e-wallet)."
+    },
+    {
+      "name": "Financial Goals",
+      "description": "Manage savings, investment, and debt payoff goals."
+    },
+    {
+      "name": "AI Chat",
+      "description": "Conversational AI financial assistant endpoint."
+    },
+    {
+      "name": "Insights",
+      "description": "Financial health snapshot, category spending breakdown, budget alerts, and AI insights."
+    },
+    {
+      "name": "MCP",
+      "description": "Model Context Protocol (ai-finance-tracker-mcp v2.0.0) over Streamable HTTP (JSON-RPC 2.0).\n\n### Registered MCP Tools (13)\n1. `list_transactions` (Transactions): Melihat riwayat transaksi keuangan bisnis pengguna. Mendukung filter rentang tanggal, tipe (income, expense, transfer), dan kategori.\n2. `create_transaction` (Transactions): Mencatat transaksi baru (pengeluaran, pemasukan, atau transfer). Otomatis memperbarui saldo akun kas/bank melalui PostgreSQL RPC function yang aman.\n3. `update_transaction` (Transactions): Memperbarui detail transaksi yang sudah ada dan merekonsiliasi saldo rekening.\n4. `delete_transaction` (Transactions): Menghapus transaksi yang sudah ada dan mengembalikan saldo rekening ke kondisi semula.\n5. `list_fund_sources` (Fund Sources): Mendapatkan daftar seluruh akun sumber dana beserta saldo saat ini, tipe akun kustom (accountTypeId, accountTypeName), dan informasi multi-pocket (parentId, targetAmount, pocketKind, pockets, pocketsBalance, totalBalance).\n6. `get_balance` (Fund Sources): Melihat ringkasan total saldo kas bisnis saat ini, dikelompokkan secara dinamis berdasarkan tipe akun (termasuk tipe akun kustom dan ringkasan kantong/multi-pocket).\n7. `list_account_types` (Account Types): Mendapatkan daftar seluruh tipe akun sumber dana milik pengguna (bawaan dan kustom).\n8. `create_account_type` (Account Types): Membuat tipe akun sumber dana kustom baru (misal: 'Kripto', 'Rekening Saham', 'Kas Proyek').\n9. `list_categories` (Categories): Mendapatkan daftar kategori pemasukan dan pengeluaran beserta subkategorinya.\n10. `create_category` (Categories): Membuat kategori keuangan baru (misal: 'Pemasukan Proyek', 'Biaya Operasional').\n11. `get_budget` (Budgets): Melihat status anggaran (budget) bulanan pengguna, termasuk alokasi per kategori, realisasi belanja, dan sisa anggaran.\n12. `upsert_budget` (Budgets): Membuat atau memperbarui batas anggaran bulanan beserta alokasi kategori-kategorinya secara atomik.\n13. `query_financial_insights` (Insights): Menganalisis status kesehatan keuangan bisnis, kepatuhan anggaran (budget), kategori pengeluaran terbesar, dan saran optimasi arus kas."
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "SupabaseBearerJWT": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Supabase Auth access token (JWT) passed in the Authorization header."
+      },
+      "PersonalApiKeyBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "afi_live_...",
+        "description": "Personal API key (afi_live_...) passed as a Bearer token."
+      },
+      "PersonalApiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "Personal API key (afi_live_...) passed via the x-api-key header."
+      },
+      "SupabaseSessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sb-access-token",
+        "description": "Supabase SSR session cookie for browser-authenticated requests."
+      }
+    },
+    "schemas": {
+      "DomainErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "Unauthorized: Kredensial tidak valid atau tidak ditemukan."
+          },
+          "code": {
+            "type": "string",
+            "example": "UNAUTHORIZED"
+          },
+          "details": {}
+        },
+        "required": [
+          "error"
+        ],
+        "description": "Standard runtime error response returned by route handlers and auth resolver."
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://api.finance-tracker.local/errors/validation_error"
+          },
+          "title": {
+            "type": "string",
+            "example": "ValidationError"
+          },
+          "status": {
+            "type": "integer",
+            "example": 400
+          },
+          "detail": {
+            "type": "string",
+            "example": "Limit maksimal bernilai 1000"
+          },
+          "instance": {
+            "type": "string",
+            "example": "/api/v1/transactions"
+          },
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_ERROR"
+          },
+          "details": {}
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code"
+        ],
+        "description": "RFC 9457 / RFC 7807 Problem Details error format."
+      },
+      "ApiErrorResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ProblemDetails"
+          },
+          {
+            "$ref": "#/components/schemas/DomainErrorResponse"
+          }
+        ],
+        "description": "Unified API error response (RFC 9457 ProblemDetails or DomainErrorResponse)."
+      },
+      "DeleteSuccessResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Data berhasil dihapus."
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ]
+      },
+      "Transaction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Nominal dalam Rupiah murni (e.g. 50000)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expense",
+              "transfer"
+            ]
+          },
+          "transactionDate": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sourceFundId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "destinationFundId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "fee": {
+            "type": "number",
+            "description": "Biaya admin transfer dalam Rupiah murni"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "parentTransactionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "amount",
+          "type",
+          "transactionDate",
+          "createdAt",
+          "userId"
+        ]
+      },
+      "FundSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "accountTypeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "accountTypeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountTypeIcon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountTypeColor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "targetAmount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pocketKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pockets": {
+            "type": "array",
+            "description": "Nested pocket sub-accounts when this fund source is a parent account.",
+            "items": {
+              "$ref": "#/components/schemas/FundSource"
+            }
+          },
+          "pocketsBalance": {
+            "type": "number"
+          },
+          "totalBalance": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number",
+            "description": "Saldo dalam Rupiah murni"
+          },
+          "accountNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountHolderName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cardExpiry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colorTheme": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "type",
+          "balance",
+          "isActive",
+          "createdAt"
+        ]
+      },
+      "BalanceSummary": {
+        "type": "object",
+        "properties": {
+          "totalBalance": {
+            "type": "number",
+            "description": "Total saldo seluruh akun dalam Rupiah murni"
+          },
+          "accountCount": {
+            "type": "integer"
+          },
+          "byType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundSource"
+            }
+          }
+        },
+        "required": [
+          "totalBalance",
+          "accountCount",
+          "byType",
+          "accounts"
+        ]
+      },
+      "AccountType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "code",
+          "name",
+          "isDefault",
+          "sortOrder",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expense"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "type",
+          "isActive",
+          "createdAt"
+        ]
+      },
+      "BudgetItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "plannedAmount": {
+            "type": "number",
+            "description": "Nominal alokasi dalam Rupiah murni"
+          },
+          "spentAmount": {
+            "type": "number",
+            "description": "Realisasi pengeluaran dalam Rupiah murni"
+          },
+          "remainingAmount": {
+            "type": "number",
+            "description": "Sisa anggaran dalam Rupiah murni"
+          },
+          "utilizationPercentage": {
+            "type": "number",
+            "description": "Persentase pemakaian (0 - 100+)"
+          }
+        },
+        "required": [
+          "categoryId",
+          "plannedAmount",
+          "spentAmount",
+          "remainingAmount",
+          "utilizationPercentage"
+        ]
+      },
+      "Budget": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "totalPlanned": {
+            "type": "number"
+          },
+          "totalSpent": {
+            "type": "number"
+          },
+          "totalRemaining": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetItem"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "startDate",
+          "endDate",
+          "totalPlanned",
+          "totalSpent",
+          "totalRemaining",
+          "items"
+        ]
+      },
+      "RawBudgetDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Nominal alokasi dari RPC get_budget_details (dalam cents)"
+          },
+          "spent": {
+            "type": "number",
+            "description": "Nominal terpakai dari RPC get_budget_details (dalam cents)"
+          }
+        },
+        "required": [
+          "category_id",
+          "amount",
+          "spent"
+        ]
+      },
+      "BudgetWithItems": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start_date": {
+            "type": "string"
+          },
+          "end_date": {
+            "type": "string"
+          },
+          "total_limit": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "budget_items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "planned_amount": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "planned_amount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "name",
+          "start_date",
+          "end_date",
+          "budget_items"
+        ]
+      },
+      "PreviousBudget": {
+        "type": "object",
+        "properties": {
+          "budgetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "monthLabel": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number",
+                  "description": "Nominal dalam Rupiah murni"
+                }
+              },
+              "required": [
+                "category_id",
+                "amount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "budgetId",
+          "name",
+          "startDate",
+          "monthLabel",
+          "items"
+        ]
+      },
+      "Beneficiary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "bank_name": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "account_number": {
+            "type": "string"
+          },
+          "accountNumber": {
+            "type": "string"
+          },
+          "account_type": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ]
+          },
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "userId",
+          "name",
+          "bank_name",
+          "bankName",
+          "account_number",
+          "accountNumber",
+          "account_type",
+          "accountType",
+          "created_at",
+          "createdAt"
+        ]
+      },
+      "FinancialGoal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_amount": {
+            "type": "number"
+          },
+          "targetAmount": {
+            "type": "number"
+          },
+          "current_amount": {
+            "type": "number"
+          },
+          "currentAmount": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "savings",
+              "investment",
+              "debt_payoff",
+              "other"
+            ]
+          },
+          "target_date": {
+            "type": "string"
+          },
+          "targetDate": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "userId",
+          "name",
+          "target_amount",
+          "targetAmount",
+          "current_amount",
+          "currentAmount",
+          "category",
+          "target_date",
+          "targetDate",
+          "status",
+          "priority"
+        ]
+      },
+      "AIChatMessage": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant",
+              "system"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "AIChatRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AIChatMessage"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {}
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        }
+      },
+      "AIChatResponse": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "dataSummary": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "suggestedPrompts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "reply",
+          "intent"
+        ]
+      },
+      "CategorySpendingSummary": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "totalSpent": {
+            "type": "number",
+            "description": "Total pengeluaran dalam Rupiah"
+          },
+          "transactionCount": {
+            "type": "integer"
+          },
+          "percentageOfExpense": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryId",
+          "categoryName",
+          "totalSpent",
+          "transactionCount",
+          "percentageOfExpense"
+        ]
+      },
+      "BudgetAlert": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "plannedAmount": {
+            "type": "number"
+          },
+          "spentAmount": {
+            "type": "number"
+          },
+          "utilizationPercentage": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "safe",
+              "warning",
+              "danger",
+              "over"
+            ]
+          }
+        },
+        "required": [
+          "categoryId",
+          "categoryName",
+          "plannedAmount",
+          "spentAmount",
+          "utilizationPercentage",
+          "status"
+        ]
+      },
+      "FinancialHealthSnapshot": {
+        "type": "object",
+        "properties": {
+          "totalBalance": {
+            "type": "number"
+          },
+          "monthlyIncome": {
+            "type": "number"
+          },
+          "monthlyExpense": {
+            "type": "number"
+          },
+          "netCashflow": {
+            "type": "number"
+          },
+          "savingsRatePercentage": {
+            "type": "number"
+          },
+          "topExpenseCategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategorySpendingSummary"
+            }
+          },
+          "budgetAlerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetAlert"
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "totalBalance",
+          "monthlyIncome",
+          "monthlyExpense",
+          "netCashflow",
+          "savingsRatePercentage",
+          "topExpenseCategories",
+          "budgetAlerts",
+          "recommendations"
+        ]
+      },
+      "FinancialAnalysisResponse": {
+        "type": "object",
+        "properties": {
+          "snapshot": {
+            "$ref": "#/components/schemas/FinancialHealthSnapshot"
+          },
+          "aiInsightsText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot"
+        ]
+      },
+      "InsightsRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Pertanyaan finansial spesifik pengguna"
+          },
+          "month": {
+            "type": "string",
+            "description": "Bulan target format YYYY-MM"
+          }
+        }
+      },
+      "McpJsonRpcRequest": {
+        "type": "object",
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "enum": [
+              "2.0"
+            ],
+            "example": "2.0"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "example": 1
+          },
+          "method": {
+            "type": "string",
+            "example": "tools/list"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method"
+        ]
+      },
+      "McpJsonRpcError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "example": -32001
+          },
+          "message": {
+            "type": "string",
+            "example": "Unauthorized: Kredensial tidak valid."
+          },
+          "data": {}
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "McpJsonRpcResponse": {
+        "type": "object",
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "enum": [
+              "2.0"
+            ],
+            "example": "2.0"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "example": 1
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "error": {
+            "$ref": "#/components/schemas/McpJsonRpcError"
+          }
+        },
+        "required": [
+          "jsonrpc"
+        ]
+      },
+      "CreateTransactionRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expense",
+              "transfer"
+            ]
+          },
+          "transactionDate": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sourceFundId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "destinationFundId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "fee": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "description",
+          "amount",
+          "type"
+        ]
+      },
+      "UpdateTransactionRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expense",
+              "transfer"
+            ]
+          },
+          "transactionDate": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sourceFundId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "destinationFundId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "fee": {
+            "type": "number",
+            "minimum": 0
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TransferRequest": {
+        "type": "object",
+        "properties": {
+          "fromFundId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Alias dari sourceFundId"
+          },
+          "sourceFundId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID akun sumber dana"
+          },
+          "toFundId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Alias dari destinationFundId"
+          },
+          "destinationFundId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID akun tujuan dana"
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Nominal transfer dalam Rupiah murni"
+          },
+          "fee": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0,
+            "description": "Biaya admin transfer dalam Rupiah murni"
+          },
+          "description": {
+            "type": "string",
+            "default": "Transfer antar rekening"
+          },
+          "transactionDate": {
+            "type": "string",
+            "description": "Tanggal transaksi format ISO"
+          },
+          "date": {
+            "type": "string",
+            "description": "Alias dari transactionDate"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "description": "Payload transfer antar rekening. Mendukung alias fromFundId/sourceFundId, toFundId/destinationFundId, dan transactionDate/date."
+      },
+      "CreateFundSourceRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accountTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "targetAmount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "pocketKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "balance": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "accountNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountHolderName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cardExpiry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colorTheme": {
+            "type": "string",
+            "default": "lime"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateFundSourceRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accountTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "targetAmount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "pocketKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountHolderName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cardExpiry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colorTheme": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateAccountTypeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "sortOrder": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateAccountTypeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        }
+      },
+      "CreateCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expense"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "UpdateCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expense"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpsertBudgetRequest": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "endDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "categoryId",
+                "amount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate",
+          "name",
+          "items"
+        ]
+      },
+      "CreateBeneficiaryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Nama kontak penerima wajib diisi."
+          },
+          "bankName": {
+            "type": "string",
+            "description": "Nama bank atau e-wallet."
+          },
+          "bank_name": {
+            "type": "string",
+            "description": "Alias snake_case untuk bankName."
+          },
+          "accountNumber": {
+            "type": "string",
+            "description": "Nomor rekening atau nomor telepon e-wallet."
+          },
+          "account_number": {
+            "type": "string",
+            "description": "Alias snake_case untuk accountNumber."
+          },
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ],
+            "description": "Tipe akun penerima."
+          },
+          "account_type": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ],
+            "description": "Alias snake_case untuk accountType."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpsertFinancialGoalRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID goal jika melakukan pembaruan."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Nama target finansial wajib diisi."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetAmount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Nominal target dana dalam Rupiah."
+          },
+          "target_amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Alias snake_case untuk targetAmount."
+          },
+          "currentAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Nominal terkumpul saat ini dalam Rupiah."
+          },
+          "current_amount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Alias snake_case untuk currentAmount."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "savings",
+              "investment",
+              "debt_payoff",
+              "other"
+            ],
+            "default": "savings"
+          },
+          "targetDate": {
+            "type": "string",
+            "description": "Target tanggal pencapaian (YYYY-MM-DD)."
+          },
+          "target_date": {
+            "type": "string",
+            "description": "Alias snake_case untuk targetDate."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              "cancelled"
+            ],
+            "default": "active"
+          },
+          "priority": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/auth/callback": {
+      "get": {
+        "operationId": "authCallback",
+        "summary": "Exchange Supabase auth code for session",
+        "description": "Exchanges an OAuth/PKCE authorization code for a Supabase session cookie and redirects to a sanitized internal destination.",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Supabase authorization code"
+            },
+            "required": false,
+            "description": "Supabase authorization code",
+            "name": "code",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Sanitized relative redirect path (defaults to /dashboard)"
+            },
+            "required": false,
+            "description": "Sanitized relative redirect path (defaults to /dashboard)",
+            "name": "next",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "307": {
+            "description": "Temporary redirect to destination path or /auth?error=auth-code-error",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "description": "Target redirect URL"
+                },
+                "required": true,
+                "description": "Target redirect URL"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions": {
+      "get": {
+        "operationId": "listTransactions",
+        "summary": "List transactions",
+        "description": "Retrieves the authenticated user's transactions with optional filtering and pagination (limit 1..1000).",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "income",
+                "expense",
+                "transfer"
+              ],
+              "description": "Filter by transaction type"
+            },
+            "required": false,
+            "description": "Filter by transaction type",
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "ISO start date filter"
+            },
+            "required": false,
+            "description": "ISO start date filter",
+            "name": "startDate",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "ISO end date filter"
+            },
+            "required": false,
+            "description": "ISO end date filter",
+            "name": "endDate",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by category ID"
+            },
+            "required": false,
+            "description": "Filter by category ID",
+            "name": "categoryId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "Max records (1..1000)"
+            },
+            "required": false,
+            "description": "Max records (1..1000)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Pagination offset (>= 0)"
+            },
+            "required": false,
+            "description": "Pagination offset (>= 0)",
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of transactions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Transaction"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters (RFC 9457 ProblemDetails)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTransaction",
+        "summary": "Create a transaction",
+        "description": "Creates a new income, expense, or transfer transaction and atomically updates fund source balances.",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransactionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Transaction created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/{id}": {
+      "get": {
+        "operationId": "getTransactionById",
+        "summary": "Get transaction by ID",
+        "description": "Retrieves a single transaction owned by the authenticated user.",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchTransaction",
+        "summary": "Update transaction (PATCH)",
+        "description": "Updates an existing transaction and reconciles associated account balances.",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransactionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putTransaction",
+        "summary": "Update transaction (PUT)",
+        "description": "Updates an existing transaction (delegates to PATCH handler).",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransactionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTransaction",
+        "summary": "Delete transaction",
+        "description": "Deletes a transaction and reverts its balance effect on fund sources.",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/transfer": {
+      "post": {
+        "operationId": "createTransactionTransfer",
+        "summary": "Transfer funds between accounts",
+        "description": "Creates a transfer transaction between two fund sources with optional admin fee.",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Transfer transaction created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transfer": {
+      "post": {
+        "operationId": "createTransferAlias",
+        "summary": "Transfer funds between accounts (alias)",
+        "description": "Alias of POST /api/v1/transactions/transfer.",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Transfer transaction created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fund-sources": {
+      "get": {
+        "operationId": "listFundSources",
+        "summary": "List fund sources or get balance summary",
+        "description": "Lists fund sources (including pockets) or returns an aggregated BalanceSummary when summary=true.",
+        "tags": [
+          "Fund Sources"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Filter active accounts only (default true)"
+            },
+            "required": false,
+            "description": "Filter active accounts only (default true)",
+            "name": "activeOnly",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Return BalanceSummary instead of flat list"
+            },
+            "required": false,
+            "description": "Return BalanceSummary instead of flat list",
+            "name": "summary",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fund sources list or balance summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/FundSource"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/BalanceSummary"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createFundSource",
+        "summary": "Create a fund source or pocket",
+        "description": "Creates a new bank account, e-wallet, cash account, or sub-pocket.",
+        "tags": [
+          "Fund Sources"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFundSourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Fund source created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FundSource"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fund-sources/{id}": {
+      "get": {
+        "operationId": "getFundSourceById",
+        "summary": "Get fund source by ID",
+        "description": "Retrieves a single fund source and its pockets.",
+        "tags": [
+          "Fund Sources"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fund source details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FundSource"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchFundSource",
+        "summary": "Update fund source (PATCH)",
+        "description": "Updates fund source metadata, account type, or active status.",
+        "tags": [
+          "Fund Sources"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundSourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated fund source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FundSource"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putFundSource",
+        "summary": "Update fund source (PUT)",
+        "description": "Updates fund source metadata (delegates to PATCH handler).",
+        "tags": [
+          "Fund Sources"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundSourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated fund source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FundSource"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFundSource",
+        "summary": "Delete fund source",
+        "description": "Deletes a fund source owned by the authenticated user.",
+        "tags": [
+          "Fund Sources"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fund source deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account-types": {
+      "get": {
+        "operationId": "listAccountTypes",
+        "summary": "List account types",
+        "description": "Lists all built-in and custom account types for the authenticated user.",
+        "tags": [
+          "Account Types"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of account types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AccountType"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAccountType",
+        "summary": "Create custom account type",
+        "description": "Creates a new custom account type.",
+        "tags": [
+          "Account Types"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountTypeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account type created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountType"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: Resource already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account-types/{id}": {
+      "get": {
+        "operationId": "getAccountTypeById",
+        "summary": "Get account type by ID",
+        "description": "Retrieves a single account type.",
+        "tags": [
+          "Account Types"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account type details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountType"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchAccountType",
+        "summary": "Update account type (PATCH)",
+        "description": "Updates an existing account type.",
+        "tags": [
+          "Account Types"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountTypeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountType"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: Resource already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAccountType",
+        "summary": "Update account type (PUT)",
+        "description": "Updates an existing account type (delegates to PATCH handler).",
+        "tags": [
+          "Account Types"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountTypeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountType"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: Resource already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAccountType",
+        "summary": "Delete account type",
+        "description": "Deletes a custom account type.",
+        "tags": [
+          "Account Types"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account type deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "summary": "List categories",
+        "description": "Lists income and expense categories for the authenticated user.",
+        "tags": [
+          "Categories"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "income",
+                "expense"
+              ],
+              "description": "Filter categories by type"
+            },
+            "required": false,
+            "description": "Filter categories by type",
+            "name": "type",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of categories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Category"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCategory",
+        "summary": "Create category",
+        "description": "Creates a new income or expense category.",
+        "tags": [
+          "Categories"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Category created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Category"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "get": {
+        "operationId": "getCategoryById",
+        "summary": "Get category by ID",
+        "description": "Retrieves a single category.",
+        "tags": [
+          "Categories"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Category"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchCategory",
+        "summary": "Update category (PATCH)",
+        "description": "Updates an existing category.",
+        "tags": [
+          "Categories"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Category"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putCategory",
+        "summary": "Update category (PUT)",
+        "description": "Updates an existing category (delegates to PATCH handler).",
+        "tags": [
+          "Categories"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Category"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCategory",
+        "summary": "Delete category",
+        "description": "Deletes a category owned by the authenticated user.",
+        "tags": [
+          "Categories"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/budgets": {
+      "get": {
+        "operationId": "getBudgets",
+        "summary": "Get monthly budget, history, or budgets with items",
+        "description": "Returns the current or specified month's budget, budget history (history=true), or all budgets with items (withItems=true).",
+        "tags": [
+          "Budgets"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Target month (YYYY-MM)"
+            },
+            "required": false,
+            "description": "Target month (YYYY-MM)",
+            "name": "month",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Return budget history list"
+            },
+            "required": false,
+            "description": "Return budget history list",
+            "name": "history",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Return all budgets with joined items"
+            },
+            "required": false,
+            "description": "Return all budgets with joined items",
+            "name": "withItems",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Budget data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Budget"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Budget"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/BudgetWithItems"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "upsertBudget",
+        "summary": "Create or update monthly budget",
+        "description": "Atomically upserts a budget and its category allocations.",
+        "tags": [
+          "Budgets"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertBudgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Budget saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Budget"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/budgets/details": {
+      "get": {
+        "operationId": "getBudgetDetails",
+        "summary": "Get raw budget details",
+        "description": "Retrieves raw budget item breakdown from get_budget_details RPC for a given budgetId.",
+        "tags": [
+          "Budgets"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Budget UUID (required)"
+            },
+            "required": true,
+            "description": "Budget UUID (required)",
+            "name": "budgetId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw budget details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RawBudgetDetail"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/budgets/previous": {
+      "get": {
+        "operationId": "getPreviousBudget",
+        "summary": "Get previous month's budget",
+        "description": "Retrieves the most recent prior budget with non-zero items for copying into a new month.",
+        "tags": [
+          "Budgets"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Reference month (YYYY-MM)"
+            },
+            "required": false,
+            "description": "Reference month (YYYY-MM)",
+            "name": "month",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Previous budget or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PreviousBudget"
+                        },
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beneficiaries": {
+      "get": {
+        "operationId": "listBeneficiaries",
+        "summary": "List beneficiaries",
+        "description": "Lists saved transfer recipient contacts.",
+        "tags": [
+          "Beneficiaries"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of beneficiaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Beneficiary"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createBeneficiary",
+        "summary": "Create beneficiary",
+        "description": "Creates a new saved transfer recipient contact.",
+        "tags": [
+          "Beneficiaries"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBeneficiaryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Beneficiary created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Beneficiary"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beneficiaries/{id}": {
+      "get": {
+        "operationId": "getBeneficiaryById",
+        "summary": "Get beneficiary by ID",
+        "description": "Retrieves a single beneficiary by ID.",
+        "tags": [
+          "Beneficiaries"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Beneficiary details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Beneficiary"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBeneficiary",
+        "summary": "Delete beneficiary",
+        "description": "Deletes a saved beneficiary contact.",
+        "tags": [
+          "Beneficiaries"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Beneficiary deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/financial-goals": {
+      "get": {
+        "operationId": "listFinancialGoals",
+        "summary": "List financial goals",
+        "description": "Lists all financial goals for the authenticated user.",
+        "tags": [
+          "Financial Goals"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of financial goals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FinancialGoal"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "upsertFinancialGoal",
+        "summary": "Create or update financial goal",
+        "description": "Creates or updates a financial goal.",
+        "tags": [
+          "Financial Goals"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertFinancialGoalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Financial goal saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FinancialGoal"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/financial-goals/{id}": {
+      "get": {
+        "operationId": "getFinancialGoalById",
+        "summary": "Get financial goal by ID",
+        "description": "Retrieves a single financial goal.",
+        "tags": [
+          "Financial Goals"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Financial goal details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FinancialGoal"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFinancialGoal",
+        "summary": "Delete financial goal",
+        "description": "Deletes a financial goal.",
+        "tags": [
+          "Financial Goals"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "description": "UUID identifier of the target resource.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Financial goal deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request / Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/chat": {
+      "post": {
+        "operationId": "postAiChat",
+        "summary": "Chat with AI financial assistant",
+        "description": "Processes conversational financial queries and intent classification using user financial context.",
+        "tags": [
+          "AI Chat"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AI assistant response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AIChatResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid chat payload (RFC 9457 ProblemDetails)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AI feature is currently disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/insights": {
+      "get": {
+        "operationId": "getInsights",
+        "summary": "Get financial health insights (GET)",
+        "description": "Computes financial health snapshot, category spending, budget alerts, and optional AI insights.",
+        "tags": [
+          "Insights"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Specific financial question"
+            },
+            "required": false,
+            "description": "Specific financial question",
+            "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Target month (YYYY-MM)"
+            },
+            "required": false,
+            "description": "Target month (YYYY-MM)",
+            "name": "month",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Financial analysis response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FinancialAnalysisResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postInsights",
+        "summary": "Get financial health insights (POST)",
+        "description": "Computes financial health snapshot and optional AI insights from JSON request body.",
+        "tags": [
+          "Insights"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Financial analysis response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FinancialAnalysisResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp": {
+      "get": {
+        "operationId": "mcpStreamableGet",
+        "summary": "MCP Streamable HTTP SSE / Session Stream",
+        "description": "MCP Streamable HTTP endpoint (ai-finance-tracker-mcp v2.0.0, Streamable HTTP (JSON-RPC 2.0)).\n\n### Available MCP Tools (13)\n1. `list_transactions` (Transactions): Melihat riwayat transaksi keuangan bisnis pengguna. Mendukung filter rentang tanggal, tipe (income, expense, transfer), dan kategori.\n2. `create_transaction` (Transactions): Mencatat transaksi baru (pengeluaran, pemasukan, atau transfer). Otomatis memperbarui saldo akun kas/bank melalui PostgreSQL RPC function yang aman.\n3. `update_transaction` (Transactions): Memperbarui detail transaksi yang sudah ada dan merekonsiliasi saldo rekening.\n4. `delete_transaction` (Transactions): Menghapus transaksi yang sudah ada dan mengembalikan saldo rekening ke kondisi semula.\n5. `list_fund_sources` (Fund Sources): Mendapatkan daftar seluruh akun sumber dana beserta saldo saat ini, tipe akun kustom (accountTypeId, accountTypeName), dan informasi multi-pocket (parentId, targetAmount, pocketKind, pockets, pocketsBalance, totalBalance).\n6. `get_balance` (Fund Sources): Melihat ringkasan total saldo kas bisnis saat ini, dikelompokkan secara dinamis berdasarkan tipe akun (termasuk tipe akun kustom dan ringkasan kantong/multi-pocket).\n7. `list_account_types` (Account Types): Mendapatkan daftar seluruh tipe akun sumber dana milik pengguna (bawaan dan kustom).\n8. `create_account_type` (Account Types): Membuat tipe akun sumber dana kustom baru (misal: 'Kripto', 'Rekening Saham', 'Kas Proyek').\n9. `list_categories` (Categories): Mendapatkan daftar kategori pemasukan dan pengeluaran beserta subkategorinya.\n10. `create_category` (Categories): Membuat kategori keuangan baru (misal: 'Pemasukan Proyek', 'Biaya Operasional').\n11. `get_budget` (Budgets): Melihat status anggaran (budget) bulanan pengguna, termasuk alokasi per kategori, realisasi belanja, dan sisa anggaran.\n12. `upsert_budget` (Budgets): Membuat atau memperbarui batas anggaran bulanan beserta alokasi kategori-kategorinya secara atomik.\n13. `query_financial_insights` (Insights): Menganalisis status kesehatan keuangan bisnis, kepatuhan anggaran (budget), kategori pengeluaran terbesar, dan saran optimasi arus kas.",
+        "tags": [
+          "MCP"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MCP Streamable HTTP response stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized JSON-RPC error (-32001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "mcpStreamablePost",
+        "summary": "MCP JSON-RPC 2.0 Tool & Protocol Dispatch",
+        "description": "MCP Streamable HTTP endpoint (ai-finance-tracker-mcp v2.0.0, Streamable HTTP (JSON-RPC 2.0)).\n\n### Available MCP Tools (13)\n1. `list_transactions` (Transactions): Melihat riwayat transaksi keuangan bisnis pengguna. Mendukung filter rentang tanggal, tipe (income, expense, transfer), dan kategori.\n2. `create_transaction` (Transactions): Mencatat transaksi baru (pengeluaran, pemasukan, atau transfer). Otomatis memperbarui saldo akun kas/bank melalui PostgreSQL RPC function yang aman.\n3. `update_transaction` (Transactions): Memperbarui detail transaksi yang sudah ada dan merekonsiliasi saldo rekening.\n4. `delete_transaction` (Transactions): Menghapus transaksi yang sudah ada dan mengembalikan saldo rekening ke kondisi semula.\n5. `list_fund_sources` (Fund Sources): Mendapatkan daftar seluruh akun sumber dana beserta saldo saat ini, tipe akun kustom (accountTypeId, accountTypeName), dan informasi multi-pocket (parentId, targetAmount, pocketKind, pockets, pocketsBalance, totalBalance).\n6. `get_balance` (Fund Sources): Melihat ringkasan total saldo kas bisnis saat ini, dikelompokkan secara dinamis berdasarkan tipe akun (termasuk tipe akun kustom dan ringkasan kantong/multi-pocket).\n7. `list_account_types` (Account Types): Mendapatkan daftar seluruh tipe akun sumber dana milik pengguna (bawaan dan kustom).\n8. `create_account_type` (Account Types): Membuat tipe akun sumber dana kustom baru (misal: 'Kripto', 'Rekening Saham', 'Kas Proyek').\n9. `list_categories` (Categories): Mendapatkan daftar kategori pemasukan dan pengeluaran beserta subkategorinya.\n10. `create_category` (Categories): Membuat kategori keuangan baru (misal: 'Pemasukan Proyek', 'Biaya Operasional').\n11. `get_budget` (Budgets): Melihat status anggaran (budget) bulanan pengguna, termasuk alokasi per kategori, realisasi belanja, dan sisa anggaran.\n12. `upsert_budget` (Budgets): Membuat atau memperbarui batas anggaran bulanan beserta alokasi kategori-kategorinya secara atomik.\n13. `query_financial_insights` (Insights): Menganalisis status kesehatan keuangan bisnis, kepatuhan anggaran (budget), kategori pengeluaran terbesar, dan saran optimasi arus kas.",
+        "tags": [
+          "MCP"
+        ],
+        "security": [
+          {
+            "SupabaseBearerJWT": []
+          },
+          {
+            "PersonalApiKeyBearer": []
+          },
+          {
+            "PersonalApiKeyHeader": []
+          },
+          {
+            "SupabaseSessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpJsonRpcRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "MCP JSON-RPC 2.0 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized JSON-RPC error (-32001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}
