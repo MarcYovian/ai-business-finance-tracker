@@ -1,10 +1,4 @@
-import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
-import { getQueryClient } from '@/lib/get-query-client';
 import { createClient } from '@/lib/supabase/server';
-import {
-  transactionStorage,
-  categoryStorage,
-} from '@/lib/storage';
 import CategoriesClient from './CategoriesClient';
 import type { Metadata } from 'next';
 
@@ -16,32 +10,10 @@ export const metadata: Metadata = {
 export default async function CategoriesPage() {
   const supabase = await createClient();
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
-  const queryClient = getQueryClient();
-  const userId = user?.id || '';
+  const userId = session?.user?.id || '';
 
-  if (userId) {
-    try {
-      await Promise.all([
-        queryClient.prefetchQuery({
-          queryKey: ['categories', userId],
-          queryFn: () => categoryStorage.getAll(userId),
-        }),
-        queryClient.prefetchQuery({
-          queryKey: ['transactions', userId],
-          queryFn: () => transactionStorage.getAll(userId),
-        }),
-      ]);
-    } catch {
-      // Graceful fallback to client fetching
-    }
-  }
-
-  return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <CategoriesClient userId={userId} />
-    </HydrationBoundary>
-  );
+  return <CategoriesClient userId={userId} />;
 }
