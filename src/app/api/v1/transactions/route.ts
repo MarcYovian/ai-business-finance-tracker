@@ -20,7 +20,7 @@ const transactionQuerySchema = z.object({
     .number({ invalid_type_error: "Limit harus berupa angka" })
     .int("Limit harus berupa bilangan bulat")
     .min(1, "Limit minimal bernilai 1")
-    .max(100, "Limit maksimal bernilai 100")
+    .max(1000, "Limit maksimal bernilai 1000")
     .optional(),
   offset: z.coerce
     .number({ invalid_type_error: "Offset harus berupa angka" })

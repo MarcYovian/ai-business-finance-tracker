@@ -8,6 +8,7 @@ import { FEATURES } from "@/config/features";
 import { POST as AIChatPOST } from "@/app/api/v1/ai/chat/route";
 import { GET as TransactionsGET } from "@/app/api/v1/transactions/route";
 import { GET as AuthCallbackGET } from "@/app/api/auth/callback/route";
+import { resolveAuthContext } from "@/server/auth/resolver";
 
 // Mock Supabase SSR to avoid external network calls in middleware tests
 vi.mock("@supabase/ssr", () => ({
@@ -172,12 +173,35 @@ describe("SEC-04: Query param validation & DB error sanitization", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns 400 when limit exceeds 100", async () => {
+  it("returns 200 when limit is 1000", async () => {
+    const qb = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+    const mockSupabase = { from: vi.fn().mockReturnValue(qb) } as any;
+    vi.mocked(resolveAuthContext).mockResolvedValueOnce({
+      success: true,
+      context: { userId: "test-user", authMethod: "api_key", scopes: ["*"], supabase: mockSupabase },
+    });
+
     const url = new URL("http://localhost/api/v1/transactions");
-    url.searchParams.set("limit", "101");
+    url.searchParams.set("limit", "1000");
+    const req = new Request(url.toString(), { method: "GET" });
+    const res = await TransactionsGET(req);
+    expect(res.status).toBe(200);
+    expect(qb.range).toHaveBeenCalledWith(0, 999);
+  });
+
+  it("returns 400 when limit exceeds 1000", async () => {
+    const url = new URL("http://localhost/api/v1/transactions");
+    url.searchParams.set("limit", "1001");
     const req = new Request(url.toString(), { method: "GET" });
     const res = await TransactionsGET(req);
     expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.detail).toBe("Limit maksimal bernilai 1000");
   });
 
   it("returns 400 when offset is negative", async () => {
