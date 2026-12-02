@@ -28,6 +28,22 @@ describe("API v1 Domain Services & Route Handlers Verification", () => {
   });
 
   describe("Transaction Dynamic & Transfer Operations", () => {
+    it("should list up to 1000 transactions with range(0, 999)", async () => {
+      const qb = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockResolvedValue({ data: [], error: null }),
+      };
+      mockSupabase.from.mockReturnValue(qb);
+
+      const service = new TransactionDomainService(mockAuthContext);
+      const res = await service.list({ limit: 1000 });
+
+      expect(res).toEqual([]);
+      expect(qb.range).toHaveBeenCalledWith(0, 999);
+    });
+
     it("should get transaction by id and convert cents to Rupiah", async () => {
       const qb = {
         select: vi.fn().mockReturnThis(),
