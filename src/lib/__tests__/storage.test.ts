@@ -290,11 +290,11 @@ describe('Storage (REST API Bridge)', () => {
   });
 
   describe('fundSourceStorage', () => {
-    it('creates a fund source via apiClient', async () => {
+    it('creates a fund source via apiClient (converting cents <-> Rupiah)', async () => {
       const mockFundSource = {
         id: 'fs1',
         name: 'BCA',
-        balance: 100000,
+        balance: 100000, // API returns Rupiah
         userId: 'user1',
         type: 'bank' as const,
         createdAt: new Date().toISOString(),
@@ -306,11 +306,12 @@ describe('Storage (REST API Bridge)', () => {
       };
       (apiClient.fundSources.create as any).mockResolvedValue(mockFundSource);
 
-      const fundSource = await fundSourceStorage.create('BCA', 100000, 'user1');
+      // Caller passes cents (10000000 cents = Rp 100.000)
+      const fundSource = await fundSourceStorage.create('BCA', 10000000, 'user1');
 
       expect(apiClient.fundSources.create).toHaveBeenCalledWith({
         name: 'BCA',
-        balance: 100000,
+        balance: 100000, // API receives Rupiah
         type: 'bank',
         accountNumber: null,
         accountHolderName: null,
@@ -321,10 +322,10 @@ describe('Storage (REST API Bridge)', () => {
 
       expect(fundSource.id).toBe('fs1');
       expect(fundSource.name).toBe('BCA');
-      expect(fundSource.balance).toBe(100000);
+      expect(fundSource.balance).toBe(10000000); // Returned to UI in cents
     });
 
-    it('fetches and maps custom account types and nested multi-pockets', async () => {
+    it('fetches and maps custom account types and nested multi-pockets in cents', async () => {
       const mockList = [
         {
           id: 'fs-parent',
@@ -338,9 +339,9 @@ describe('Storage (REST API Bridge)', () => {
           parentId: null,
           targetAmount: null,
           pocketKind: null,
-          balance: 2000000,
-          pocketsBalance: 1500000,
-          totalBalance: 3500000,
+          balance: 2000000, // Rupiah
+          pocketsBalance: 1500000, // Rupiah
+          totalBalance: 3500000, // Rupiah
           accountNumber: '123456',
           accountHolderName: 'Yann',
           cardExpiry: null,
@@ -358,9 +359,9 @@ describe('Storage (REST API Bridge)', () => {
               accountTypeIcon: 'Landmark',
               accountTypeColor: '#3b82f6',
               parentId: 'fs-parent',
-              targetAmount: 5000000,
+              targetAmount: 5000000, // Rupiah
               pocketKind: 'saving',
-              balance: 1500000,
+              balance: 1500000, // Rupiah
               accountNumber: null,
               accountHolderName: null,
               cardExpiry: null,
@@ -384,20 +385,21 @@ describe('Storage (REST API Bridge)', () => {
         account_type_icon: 'Landmark',
         account_type_color: '#3b82f6',
         parent_id: null,
-        pockets_balance: 1500000,
-        total_balance: 3500000,
+        balance: 200000000,
+        pockets_balance: 150000000,
+        total_balance: 350000000,
       });
       expect(sources[0].pockets).toHaveLength(1);
       expect(sources[0].pockets?.[0]).toMatchObject({
         id: 'fs-pocket-1',
         parent_id: 'fs-parent',
-        target_amount: 5000000,
+        target_amount: 500000000,
         pocket_kind: 'saving',
-        balance: 1500000,
+        balance: 150000000,
       });
     });
 
-    it('creates and updates a pocket with account_type_id and parent_id', async () => {
+    it('creates and updates a pocket with account_type_id and parent_id (converting cents <-> Rupiah)', async () => {
       const mockPocket = {
         id: 'fs-pocket-new',
         userId: 'user1',
@@ -405,9 +407,9 @@ describe('Storage (REST API Bridge)', () => {
         type: 'bank',
         accountTypeId: 'at-1',
         parentId: 'fs-parent',
-        targetAmount: 10000000,
+        targetAmount: 10000000, // Rupiah
         pocketKind: 'saving',
-        balance: 500000,
+        balance: 500000, // Rupiah
         accountNumber: null,
         accountHolderName: null,
         cardExpiry: null,
@@ -417,10 +419,10 @@ describe('Storage (REST API Bridge)', () => {
       };
       (apiClient.fundSources.create as any).mockResolvedValue(mockPocket);
 
-      const created = await fundSourceStorage.create('Dana Darurat', 500000, 'user1', {
+      const created = await fundSourceStorage.create('Dana Darurat', 50000000, 'user1', {
         account_type_id: 'at-1',
         parent_id: 'fs-parent',
-        target_amount: 10000000,
+        target_amount: 1000000000,
         pocket_kind: 'saving',
       });
 
@@ -440,15 +442,17 @@ describe('Storage (REST API Bridge)', () => {
       });
       expect(created.parent_id).toBe('fs-parent');
       expect(created.account_type_id).toBe('at-1');
-      expect(created.target_amount).toBe(10000000);
+      expect(created.balance).toBe(50000000);
+      expect(created.target_amount).toBe(1000000000);
       expect(created.pocket_kind).toBe('saving');
 
       (apiClient.fundSources.update as any).mockResolvedValue(undefined);
       await fundSourceStorage.update('fs-pocket-new', {
         name: 'Dana Darurat Bisnes',
+        balance: 75000000,
         account_type_id: 'at-2',
         parent_id: 'fs-parent',
-        target_amount: 15000000,
+        target_amount: 1500000000,
         pocket_kind: 'spending',
       });
 
@@ -456,6 +460,7 @@ describe('Storage (REST API Bridge)', () => {
         'fs-pocket-new',
         expect.objectContaining({
           name: 'Dana Darurat Bisnes',
+          balance: 750000,
           accountTypeId: 'at-2',
           parentId: 'fs-parent',
           targetAmount: 15000000,
@@ -466,11 +471,34 @@ describe('Storage (REST API Bridge)', () => {
   });
 
   describe('transactionStorage', () => {
-    it('creates a transaction via apiClient', async () => {
+    it('fetches transactions and converts amounts & fees from Rupiah to cents', async () => {
+      (apiClient.transactions.list as any).mockResolvedValue([
+        {
+          id: 't-list-1',
+          description: 'Transfer',
+          amount: 250000,
+          fee: 2500,
+          type: 'transfer',
+          transactionDate: '2026-01-01T00:00:00Z',
+          createdAt: '2026-01-01T00:00:00Z',
+          userId: 'user1',
+          sourceFundId: 'fs1',
+          destinationFundId: 'fs2',
+          status: 'completed',
+        },
+      ]);
+
+      const list = await transactionStorage.getAll('user1');
+      expect(list).toHaveLength(1);
+      expect(list[0].amount).toBe(25000000);
+      expect(list[0].fee).toBe(250000);
+    });
+
+    it('creates a transaction via apiClient (converting cents <-> Rupiah)', async () => {
       const mockTransaction = {
         id: 't1',
         description: 'Lunch',
-        amount: 50000,
+        amount: 50000, // API returns Rupiah
         type: 'expense' as const,
         transactionDate: new Date().toISOString(),
         userId: 'user1',
@@ -484,9 +512,10 @@ describe('Storage (REST API Bridge)', () => {
       };
       (apiClient.transactions.create as any).mockResolvedValue(mockTransaction);
 
+      // Caller passes cents (5000000 cents = Rp 50.000)
       const transaction = await transactionStorage.create({
         description: 'Lunch',
-        amount: 50000,
+        amount: 5000000,
         type: 'expense',
         transactionDate: mockTransaction.transactionDate,
         userId: 'user1',
@@ -497,13 +526,40 @@ describe('Storage (REST API Bridge)', () => {
       expect(apiClient.transactions.create).toHaveBeenCalledWith(
         expect.objectContaining({
           description: 'Lunch',
-          amount: 50000,
+          amount: 50000, // API receives Rupiah
           type: 'expense',
         })
       );
 
       expect(transaction.id).toBe('t1');
-      expect(transaction.amount).toBe(50000);
+      expect(transaction.amount).toBe(5000000); // Returned to UI in cents
+      expect(transaction.fee).toBe(0);
+    });
+
+    it('updates a transaction and creates transfers converting cents to Rupiah', async () => {
+      (apiClient.transactions.update as any).mockResolvedValue(undefined);
+      await transactionStorage.update('t1', {
+        amount: 7500000,
+        fee: 100000,
+      });
+
+      expect(apiClient.transactions.update).toHaveBeenCalledWith(
+        't1',
+        expect.objectContaining({
+          amount: 75000,
+          fee: 1000,
+        })
+      );
+
+      (apiClient.transactions.transfer as any).mockResolvedValue(undefined);
+      await transactionStorage.createTransfer('fs1', 'fs2', 10000000, 650000);
+
+      expect(apiClient.transactions.transfer).toHaveBeenCalledWith({
+        fromFundId: 'fs1',
+        toFundId: 'fs2',
+        amount: 100000,
+        fee: 6500,
+      });
     });
   });
 

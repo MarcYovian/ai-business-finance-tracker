@@ -213,6 +213,10 @@ export const accountTypeStorage = {
   },
 };
 
+// REST API DTOs use whole Rupiah; UI components using formatCurrency/parseCurrency operate in cents.
+const toCents = (rupiah: number): number => Math.round(rupiah * 100);
+const toRupiah = (cents: number): number => cents / 100;
+
 const mapFundSourceDto = (f: FundSourceDTO, fallbackUserId = ""): FundSource => ({
   id: f.id,
   user_id: f.userId || fallbackUserId,
@@ -223,12 +227,12 @@ const mapFundSourceDto = (f: FundSourceDTO, fallbackUserId = ""): FundSource => 
   account_type_icon: f.accountTypeIcon ?? null,
   account_type_color: f.accountTypeColor ?? null,
   parent_id: f.parentId ?? null,
-  target_amount: f.targetAmount ?? null,
+  target_amount: typeof f.targetAmount === "number" ? toCents(f.targetAmount) : null,
   pocket_kind: f.pocketKind ?? null,
   pockets: f.pockets ? f.pockets.map((p) => mapFundSourceDto(p, fallbackUserId)) : undefined,
-  pockets_balance: f.pocketsBalance,
-  total_balance: f.totalBalance,
-  balance: f.balance,
+  pockets_balance: typeof f.pocketsBalance === "number" ? toCents(f.pocketsBalance) : undefined,
+  total_balance: typeof f.totalBalance === "number" ? toCents(f.totalBalance) : undefined,
+  balance: toCents(f.balance),
   account_number: f.accountNumber || null,
   account_holder_name: f.accountHolderName || null,
   card_expiry: f.cardExpiry || null,
@@ -252,7 +256,7 @@ export const fundSourceStorage = {
   ): Promise<FundSource> => {
     const payload: Parameters<typeof apiClient.fundSources.create>[0] = {
       name,
-      balance,
+      balance: toRupiah(balance),
       type: extra?.type || (extra?.account_type_id || extra?.parent_id ? undefined : "bank"),
       accountNumber: extra?.account_number || null,
       accountHolderName: extra?.account_holder_name || null,
@@ -268,7 +272,8 @@ export const fundSourceStorage = {
       payload.parentId = extra.parent_id;
     }
     if (extra?.target_amount !== undefined) {
-      payload.targetAmount = extra.target_amount;
+      payload.targetAmount =
+        typeof extra.target_amount === "number" ? toRupiah(extra.target_amount) : extra.target_amount;
     }
     if (extra?.pocket_kind !== undefined) {
       payload.pocketKind = extra.pocket_kind;
@@ -282,11 +287,16 @@ export const fundSourceStorage = {
   update: async (id: string, updates: Partial<FundSource>): Promise<void> => {
     await apiClient.fundSources.update(id, {
       name: updates.name,
-      balance: updates.balance,
+      balance: typeof updates.balance === "number" ? toRupiah(updates.balance) : undefined,
       accountTypeId: updates.account_type_id ?? undefined,
       type: updates.type,
       parentId: updates.parent_id !== undefined ? updates.parent_id : undefined,
-      targetAmount: updates.target_amount !== undefined ? updates.target_amount : undefined,
+      targetAmount:
+        updates.target_amount !== undefined
+          ? typeof updates.target_amount === "number"
+            ? toRupiah(updates.target_amount)
+            : updates.target_amount
+          : undefined,
       pocketKind: updates.pocket_kind !== undefined ? updates.pocket_kind : undefined,
       accountNumber: updates.account_number,
       accountHolderName: updates.account_holder_name,
@@ -316,7 +326,7 @@ export const transactionStorage = {
     return list.map((t) => ({
       id: t.id,
       description: t.description,
-      amount: t.amount,
+      amount: toCents(t.amount),
       type: t.type,
       transactionDate: t.transactionDate,
       createdAt: t.createdAt,
@@ -324,7 +334,7 @@ export const transactionStorage = {
       categoryId: t.categoryId || undefined,
       sourceFundId: t.sourceFundId || undefined,
       destinationFundId: t.destinationFundId || undefined,
-      fee: t.fee,
+      fee: typeof t.fee === "number" ? toCents(t.fee) : undefined,
       notes: t.notes || null,
       status: (t.status as any) || "completed",
       parentTransactionId: t.parentTransactionId || undefined,
@@ -336,20 +346,20 @@ export const transactionStorage = {
   ): Promise<Transaction> => {
     const result = await apiClient.transactions.create({
       description: transaction.description,
-      amount: transaction.amount,
+      amount: toRupiah(transaction.amount),
       type: transaction.type,
       transactionDate: transaction.transactionDate,
       categoryId: transaction.categoryId || null,
       sourceFundId: transaction.sourceFundId || null,
       destinationFundId: transaction.destinationFundId || null,
-      fee: transaction.fee,
+      fee: typeof transaction.fee === "number" ? toRupiah(transaction.fee) : undefined,
       notes: transaction.notes || null,
     });
 
     return {
       id: result.id,
       description: result.description,
-      amount: result.amount,
+      amount: toCents(result.amount),
       type: result.type,
       transactionDate: result.transactionDate,
       createdAt: result.createdAt,
@@ -357,7 +367,7 @@ export const transactionStorage = {
       categoryId: result.categoryId || undefined,
       sourceFundId: result.sourceFundId || undefined,
       destinationFundId: result.destinationFundId || undefined,
-      fee: result.fee,
+      fee: typeof result.fee === "number" ? toCents(result.fee) : undefined,
       notes: result.notes || null,
       status: (result.status as any) || "completed",
       parentTransactionId: result.parentTransactionId || undefined,
@@ -367,13 +377,13 @@ export const transactionStorage = {
   update: async (id: string, updates: Partial<Transaction>): Promise<void> => {
     await apiClient.transactions.update(id, {
       description: updates.description,
-      amount: updates.amount,
+      amount: typeof updates.amount === "number" ? toRupiah(updates.amount) : undefined,
       type: updates.type,
       transactionDate: updates.transactionDate,
       categoryId: updates.categoryId,
       sourceFundId: updates.sourceFundId,
       destinationFundId: updates.destinationFundId,
-      fee: updates.fee,
+      fee: typeof updates.fee === "number" ? toRupiah(updates.fee) : undefined,
       notes: updates.notes,
     });
   },
@@ -391,8 +401,8 @@ export const transactionStorage = {
     await apiClient.transactions.transfer({
       fromFundId,
       toFundId,
-      amount,
-      fee,
+      amount: toRupiah(amount),
+      fee: toRupiah(fee),
     });
   },
 };
@@ -440,8 +450,8 @@ export const budgetStorage = {
       category_id: row.category_id || row.categoryId,
       category_name: row.category_name || row.categoryName || "",
       category_icon: row.category_icon || row.categoryIcon || "",
-      amount: row.amount !== undefined ? row.amount : (row.plannedAmount ? row.plannedAmount * 100 : 0),
-      spent: row.spent !== undefined ? row.spent : (row.spentAmount ? row.spentAmount * 100 : 0),
+      amount: row.amount !== undefined ? row.amount : (row.plannedAmount ? toCents(row.plannedAmount) : 0),
+      spent: row.spent !== undefined ? row.spent : (row.spentAmount ? toCents(row.spentAmount) : 0),
     }));
   },
 
