@@ -30,6 +30,7 @@ import {
 import {
   formatCurrency,
   formatCurrencyForInput,
+  parseCurrency,
   parseCurrencyWithoutMultiplier,
 } from "@/lib/currency";
 import { cn } from "@/lib/utils";
@@ -296,8 +297,8 @@ export const TransactionDialog = ({
   const handleSubmit = async (data: TransactionFormData) => {
     if (!user) return;
 
-    const amountValue = parseCurrencyWithoutMultiplier(data.amount);
-    const feeValue = data.fee ? parseCurrencyWithoutMultiplier(data.fee) : 0;
+    const amountValue = parseCurrency(data.amount);
+    const feeValue = data.fee ? parseCurrency(data.fee) : 0;
     const resolvedCategoryId =
       data.categoryId && data.categoryId !== "__none" ? data.categoryId : undefined;
 
